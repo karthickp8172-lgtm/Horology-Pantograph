@@ -189,6 +189,37 @@ export class SoundFeedback {
      * @param {{ muted: boolean, sfxVolume: number }} options
      */
     playClick({ muted, sfxVolume }) {
+        this._playTone({ muted, sfxVolume, type: 'triangle', freqStart: 1180, freqEnd: 420, duration: 0.04, gainPeak: 0.08 });
+    }
+
+    /**
+     * Plays a resonant chamber warning chime before water rises.
+     * @param {{ muted: boolean, sfxVolume: number }} options
+     */
+    playWaterWarning({ muted, sfxVolume }) {
+        this._playTone({ muted, sfxVolume, type: 'sine', freqStart: 390, freqEnd: 260, duration: 0.24, gainPeak: 0.1 });
+    }
+
+    /**
+     * Plays a metallic spring-tension alert before a mainspring coil surges.
+     * @param {{ muted: boolean, sfxVolume: number }} options
+     */
+    playCoilWarning({ muted, sfxVolume }) {
+        this._playTone({ muted, sfxVolume, type: 'sawtooth', freqStart: 740, freqEnd: 920, duration: 0.12, gainPeak: 0.055 });
+    }
+
+    /**
+     * Plays a mechanical impact clank when a coil hits the pantograph.
+     * @param {{ muted: boolean, sfxVolume: number }} options
+     */
+    playCollision({ muted, sfxVolume }) {
+        this._playTone({ muted, sfxVolume, type: 'square', freqStart: 220, freqEnd: 75, duration: 0.22, gainPeak: 0.12 });
+    }
+
+    /**
+     * @param {{ muted: boolean, sfxVolume: number, type: OscillatorType, freqStart: number, freqEnd: number, duration: number, gainPeak: number }} cfg
+     */
+    _playTone({ muted, sfxVolume, type, freqStart, freqEnd, duration, gainPeak }) {
         if (muted || sfxVolume <= 0) {
             return;
         }
@@ -208,21 +239,21 @@ export class SoundFeedback {
             const now = this._audioCtx.currentTime;
             const osc = this._audioCtx.createOscillator();
             const gain = this._audioCtx.createGain();
-            const level = Math.max(0.001, Math.min(1, sfxVolume / 100)) * 0.08;
+            const level = Math.max(0.001, Math.min(1, sfxVolume / 100)) * gainPeak;
 
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(1180, now);
-            osc.frequency.exponentialRampToValueAtTime(420, now + 0.035);
+            osc.type = type;
+            osc.frequency.setValueAtTime(freqStart, now);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
 
             gain.gain.setValueAtTime(level, now);
-            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration + 0.01);
 
             osc.connect(gain);
             gain.connect(this._audioCtx.destination);
             osc.start(now);
-            osc.stop(now + 0.045);
+            osc.stop(now + duration + 0.015);
         } catch {
-            // Audio playback is optional and should never block UI interactions.
+            // Audio playback is optional and should never block gameplay.
         }
     }
 

@@ -20,8 +20,8 @@
                 </div>
 
                 <div class="hud-metrics">
-                    <div class="hud-group">
-                        <span class="hud-label">Time</span>
+                    <div class="hud-group" id="hud-timer-group">
+                        <span class="hud-label" id="hud-timer-label">Time</span>
                         <span class="hud-value hud-mono" id="hud-timer">00:00.0</span>
                     </div>
 
@@ -72,6 +72,28 @@
             <div class="hud-objective is-hidden" id="hud-objective-banner" aria-live="polite">
                 <span class="objective-tag">Objective</span>
                 <span class="objective-text" id="hud-objective-text">Trace the miniature blueprint onto the target dial (≥ 80% accuracy).</span>
+            </div>
+
+            <!-- Level 2 Hazard Telemetry Strip (hidden in Level 1) -->
+            <div class="hazard-hud is-hidden" id="hazard-hud" aria-label="Chamber Hazards Status" aria-live="polite">
+                <div class="hazard-pill" id="hazard-water-pill" data-phase="SAFE">
+                    <span class="hazard-key">Water</span>
+                    <span class="hazard-val" id="hazard-water-phase">SAFE</span>
+                    <span class="hazard-sub hud-mono" id="hazard-water-countdown">Rise in 6.0s</span>
+                    <div class="hazard-water-bar" aria-hidden="true">
+                        <div class="hazard-water-fill" id="hazard-water-fill"></div>
+                    </div>
+                    <span class="hazard-sub hud-mono" id="hazard-water-level">0%</span>
+                </div>
+                <div class="hazard-pill" id="hazard-levers-pill">
+                    <span class="hazard-key">Levers</span>
+                    <span class="hazard-val" id="hazard-levers-status">Ready</span>
+                </div>
+                <div class="hazard-pill" id="hazard-coil-pill">
+                    <span class="hazard-key">Coils</span>
+                    <span class="hazard-val" id="hazard-coil-warning">Clear</span>
+                    <span class="hazard-sub hud-mono" id="hazard-hits-value">Hits: 0/4</span>
+                </div>
             </div>
 
             <!-- Phase 02 Main Menu & Sub-Screens -->

@@ -49,6 +49,67 @@ export const LEVEL_2_CONFIG = Object.freeze({
     nodeCount: 3,
     requiredAccuracy: 82,
     totalChallenges: 3,
+    survivalTimeSeconds: Object.freeze([105, 115, 125]),
+});
+
+export const HAZARD_CONFIG = Object.freeze({
+    startupGraceSeconds: 3.0,
+    waterCycle: Object.freeze({
+        periodSeconds: 10.0,
+        safeDuration: 4.0,
+        warningDuration: 2.0,
+        risingDuration: 1.5,
+        highWaterDuration: 1.5,
+        recedingDuration: 1.0,
+        lowWaterY: 636,
+        highWaterY: 548,
+        leverSubmergeY: 604,
+    }),
+    levers: Object.freeze([
+        { id: 'lever-scale-down', x: 190, y: 606, action: 'scale_down', label: 'Scale -' },
+        { id: 'lever-scale-up', x: 245, y: 606, action: 'scale_up', label: 'Scale +' },
+        { id: 'lever-draw', x: 1035, y: 606, action: 'toggle_draw', label: 'Draw' },
+        { id: 'lever-vent', x: 1090, y: 606, action: 'clear_trace', label: 'Reset' },
+    ]),
+    coils: Object.freeze([
+        {
+            id: 'coil-upper',
+            start: { x: 805, y: 274 },
+            end: { x: 485, y: 274 },
+            radius: 22,
+            dangerRadius: 27,
+            cycleSeconds: 6.8,
+            warningDuration: 1.2,
+            initialOffset: 0.0,
+        },
+        {
+            id: 'coil-lower',
+            start: { x: 815, y: 462 },
+            end: { x: 505, y: 462 },
+            radius: 22,
+            dangerRadius: 27,
+            cycleSeconds: 7.8,
+            warningDuration: 1.2,
+            initialOffset: 2.6,
+        },
+        {
+            id: 'coil-vertical',
+            start: { x: 752, y: 248 },
+            end: { x: 752, y: 472 },
+            radius: 20,
+            dangerRadius: 25,
+            cycleSeconds: 8.6,
+            warningDuration: 1.2,
+            initialOffset: 4.5,
+        },
+    ]),
+    collisionCooldownSeconds: 2.2,
+    recoveryStunSeconds: 0.85,
+    maxHazardHits: 4,
+    scorePenaltyPerHit: 75,
+    accuracyPenaltyPerHit: 3,
+    screenShakeDuration: 0.35,
+    screenShakeMagnitude: 8,
 });
 
 export const LEVELS_REGISTRY = Object.freeze({

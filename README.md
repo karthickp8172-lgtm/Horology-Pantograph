@@ -49,6 +49,12 @@
 - **Underground Chamber Environment (`src/renderer.js`)**: Enormous rotating brass gears, mechanical pillars, brass platforms, lower control levers, dormant mainspring housing, and visual-only bottom water channels (hazards reserved for Phase 08).
 - **Three Playable Level 2 Challenges (`src/blueprint.js`)**: *The Chamber Dial*, *The Floodgate Symbol*, and *The Rising Master Gear* with sequential unlocks, scoring, and 3-star completion summary.
 
+## Phase 08 — Water and Mainspring Hazards
+
+- **Rising Water Cycle (`src/hazards.js`)**: 10-second delta-time cycle (`SAFE` -> `WARNING` -> `RISING` -> `HIGH_WATER` -> `RECEDING`) in Level 2 that smoothly raises/lowers water, submerges and locks lower control levers during high water, and provides a safe recovery window.
+- **Slipping Mainspring Coils (`src/hazards.js`)**: Three animated coils traveling along visible guide tracks with pre-surge warning animations, danger rings, `2.2s` collision cooldown, temporary tracing interruption, balanced score/accuracy penalties, spark particles, screen shake, and Web Audio cues.
+- **Survival & Telemetry**: Level 2 survival countdown timer, water phase/level/countdown HUD strip, lever submersion status, coil danger warnings, and clean Level 1 isolation.
+
 ## Project Structure
 
 ```text
@@ -71,6 +77,7 @@ Horology Pantograph/
 │   ├── settings.js
 │   ├── state.js
 │   ├── blueprint.js
+│   ├── hazards.js
 │   └── tracing.js
 └── styles/
     └── main.css

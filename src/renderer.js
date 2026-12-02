@@ -1,4 +1,5 @@
-import { GAME_CONFIG, PALETTE, WATCH_LAYOUT } from './config.js';
+import { GAME_CONFIG, HAZARD_CONFIG, PALETTE, WATCH_LAYOUT } from './config.js';
+import { CoilState, WaterPhase } from './hazards.js';
 import { GameState } from './state.js';
 
 const GEAR_TONES = Object.freeze({
@@ -125,7 +126,18 @@ export class Renderer {
         const offsetX = (this.canvas.width - this.logicalWidth * scale) * 0.5;
         const offsetY = (this.canvas.height - this.logicalHeight * scale) * 0.5;
 
-        ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
+        const shake = viewState.hazards?.enabled
+            ? viewState.hazards.shakeOffset
+            : { x: 0, y: 0 };
+
+        ctx.setTransform(
+            scale,
+            0,
+            0,
+            scale,
+            offsetX + shake.x * scale,
+            offsetY + shake.y * scale
+        );
 
         if (viewState.theme === 'rising_chamber') {
             this._renderRisingChamberEnvironment(ctx, viewState);
@@ -150,8 +162,18 @@ export class Renderer {
                 ctx,
                 viewState.pantograph,
                 viewState.ambientTime,
-                Boolean(viewState.tracing?.drawingActive)
+                Boolean(viewState.tracing?.drawingActive),
+                viewState.hazards
             );
+        }
+
+        if (
+            viewState.hazards?.enabled &&
+            viewState.state !== GameState.MENU &&
+            viewState.state !== GameState.LOADING
+        ) {
+            this._drawMainspringCoils(ctx, viewState.hazards, viewState.ambientTime);
+            this._drawChamberWater(ctx, viewState.hazards, viewState.ambientTime);
         }
 
         if (viewState.state === GameState.PLAYING && viewState.pointer.isInside) {
@@ -214,14 +236,11 @@ export class Renderer {
         }
 
         // Foreground brass platforms, mechanical pillars, dormant mainspring & levers
-        this._drawChamberStructures(ctx, viewState.ambientTime);
-
-        // Visual-only water channel along the bottom
-        this._drawChamberWaterPlaceholder(ctx, viewState.ambientTime);
+        this._drawChamberStructures(ctx, viewState.ambientTime, viewState.hazards);
         ctx.restore();
 
         // Atmospheric shafts & floating dust/mist motes
-        this._drawChamberAtmosphere(ctx, viewState.ambientTime);
+        this._drawChamberAtmosphere(ctx, viewState.ambientTime, viewState.hazards);
         this._drawDustMotes(ctx, viewState.ambientTime);
         this._drawVignette(ctx);
     }
@@ -280,7 +299,7 @@ export class Renderer {
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} ambientTime
      */
-    _drawChamberStructures(ctx, ambientTime) {
+    _drawChamberStructures(ctx, ambientTime, hazards = null) {
         const pillars = [72, 1172];
         for (const px of pillars) {
             const pillarGrad = ctx.createLinearGradient(px, 0, px + 36, 0);
@@ -304,6 +323,20 @@ export class Renderer {
             }
         }
 
+        // Depth gauge ruler on right inner pillar face
+        const waterCfg = HAZARD_CONFIG.waterCycle;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(145, 226, 240, 0.45)';
+        ctx.lineWidth = 1.2;
+        for (let pct = 0; pct <= 100; pct += 25) {
+            const gy = waterCfg.lowWaterY + (waterCfg.highWaterY - waterCfg.lowWaterY) * (pct / 100);
+            ctx.beginPath();
+            ctx.moveTo(1158, gy);
+            ctx.lineTo(1172, gy);
+            ctx.stroke();
+        }
+        ctx.restore();
+
         // Left & right brass work platforms
         const platforms = [
             { x: 108, y: 500, w: 220, h: 20 },
@@ -322,98 +355,196 @@ export class Renderer {
             ctx.stroke();
         }
 
-        // Dormant coiled mainspring visual placeholder on upper-right pillar bracket
-        ctx.save();
-        ctx.translate(1105, 165);
-        ctx.strokeStyle = 'rgba(229, 190, 107, 0.42)';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        for (let i = 0; i <= 54; i++) {
-            const t = i / 54;
-            const r = 8 + t * 28;
-            const a = t * Math.PI * 7;
-            const sx = Math.cos(a) * r;
-            const sy = Math.sin(a) * r;
-            if (i === 0) ctx.moveTo(sx, sy);
-            else ctx.lineTo(sx, sy);
-        }
-        ctx.stroke();
-        ctx.restore();
+        // Lower mechanical control levers (interactive when dry, disabled when submerged)
+        const submerged = Boolean(hazards?.water?.leversSubmerged);
+        const blockedFlash = Boolean(hazards && hazards.blockedLeverFlash > 0);
+        for (let i = 0; i < HAZARD_CONFIG.levers.length; i++) {
+            const lv = HAZARD_CONFIG.levers[i];
+            const tilt = (i % 2 === 0 ? -0.26 : 0.26) + Math.sin(ambientTime * 0.8 + i) * 0.02;
 
-        // Lower mechanical control levers (visual fixtures along the aqueduct ledge)
-        const levers = [
-            { x: 190, y: 608, tilt: -0.32 + Math.sin(ambientTime * 0.7) * 0.03 },
-            { x: 245, y: 608, tilt: 0.28 },
-            { x: 1035, y: 608, tilt: -0.25 },
-            { x: 1090, y: 608, tilt: 0.34 + Math.cos(ambientTime * 0.6) * 0.03 },
-        ];
-        for (const lv of levers) {
             ctx.save();
             ctx.translate(lv.x, lv.y);
-            ctx.fillStyle = '#4c3216';
+            ctx.fillStyle = submerged ? '#2b333a' : '#4c3216';
             ctx.fillRect(-14, -4, 28, 10);
-            ctx.rotate(lv.tilt);
-            ctx.strokeStyle = PALETTE.brassBright;
+
+            ctx.save();
+            ctx.rotate(tilt);
+            ctx.strokeStyle = submerged ? '#6e8c99' : PALETTE.brassBright;
             ctx.lineWidth = 4;
             ctx.beginPath();
             ctx.moveTo(0, 0);
-            ctx.lineTo(0, -34);
+            ctx.lineTo(0, -32);
             ctx.stroke();
-            ctx.fillStyle = PALETTE.rubyCore;
+
+            ctx.fillStyle = submerged
+                ? (blockedFlash ? '#f0526c' : '#4b7a8a')
+                : PALETTE.rubyCore;
             ctx.beginPath();
-            ctx.arc(0, -36, 6, 0, Math.PI * 2);
+            ctx.arc(0, -34, 6, 0, Math.PI * 2);
             ctx.fill();
+            ctx.restore();
+
+            this._drawCanvasTag(
+                ctx,
+                0,
+                16,
+                submerged ? (blockedFlash ? 'LOCKED!' : 'SUBMERGED') : lv.label
+            );
             ctx.restore();
         }
     }
 
     /**
-     * Visual placeholder water channel along the bottom of The Rising Chamber.
-     * Rising-water mechanics are reserved for Phase 08.
+     * Renders dynamic rising/receding water in Level 2 using HazardSystem state.
      * @param {CanvasRenderingContext2D} ctx
+     * @param {ReturnType<import('./hazards.js').HazardSystem['getRenderState']>} hazards
      * @param {number} ambientTime
      */
-    _drawChamberWaterPlaceholder(ctx, ambientTime) {
-        const channelTop = 626;
+    _drawChamberWater(ctx, hazards, ambientTime) {
+        const { waterY, phase } = hazards.water;
         const channelBottom = 720;
+        const isWarn = phase === WaterPhase.WARNING;
 
         ctx.save();
-        // Aqueduct rim ledge
+        // Aqueduct rim ledge at low-water baseline
         ctx.fillStyle = '#251a10';
-        ctx.fillRect(0, channelTop - 8, this.logicalWidth, 10);
-        ctx.strokeStyle = 'rgba(212, 168, 88, 0.35)';
-        ctx.beginPath();
-        ctx.moveTo(0, channelTop - 8);
-        ctx.lineTo(this.logicalWidth, channelTop - 8);
-        ctx.stroke();
+        ctx.fillRect(108, HAZARD_CONFIG.waterCycle.lowWaterY - 4, this.logicalWidth - 216, 6);
 
-        // Calm subterranean water surface
-        const waterGrad = ctx.createLinearGradient(0, channelTop, 0, channelBottom);
-        waterGrad.addColorStop(0, 'rgba(38, 128, 146, 0.52)');
-        waterGrad.addColorStop(0.45, 'rgba(20, 74, 92, 0.72)');
-        waterGrad.addColorStop(1, 'rgba(8, 30, 42, 0.92)');
+        // Warning glow band along the bottom before rising
+        if (isWarn) {
+            const pulse = 0.2 + Math.abs(Math.sin(ambientTime * 8)) * 0.28;
+            ctx.fillStyle = `rgba(235, 179, 82, ${pulse.toFixed(3)})`;
+            ctx.fillRect(108, waterY - 10, this.logicalWidth - 216, 10);
+        }
+
+        // Subterranean water body
+        const waterGrad = ctx.createLinearGradient(0, waterY, 0, channelBottom);
+        waterGrad.addColorStop(0, 'rgba(44, 152, 176, 0.54)');
+        waterGrad.addColorStop(0.45, 'rgba(18, 76, 98, 0.72)');
+        waterGrad.addColorStop(1, 'rgba(7, 28, 40, 0.92)');
         ctx.fillStyle = waterGrad;
 
+        const waveAmp = phase === WaterPhase.RISING || phase === WaterPhase.HIGH_WATER ? 4.2 : 2.4;
+        const waveSpeed = phase === WaterPhase.RISING ? 4.2 : 2.1;
+
         ctx.beginPath();
-        ctx.moveTo(0, channelBottom);
-        for (let x = 0; x <= this.logicalWidth; x += 24) {
-            const wave = Math.sin(x * 0.02 + ambientTime * 2.1) * 2.5;
-            ctx.lineTo(x, channelTop + wave);
+        ctx.moveTo(108, channelBottom);
+        for (let x = 108; x <= this.logicalWidth - 108; x += 24) {
+            const wave = Math.sin(x * 0.022 + ambientTime * waveSpeed) * waveAmp;
+            ctx.lineTo(x, waterY + wave);
         }
-        ctx.lineTo(this.logicalWidth, channelBottom);
+        ctx.lineTo(this.logicalWidth - 108, channelBottom);
         ctx.closePath();
         ctx.fill();
 
-        // Shimmering surface highlight line
-        ctx.strokeStyle = 'rgba(145, 226, 240, 0.42)';
-        ctx.lineWidth = 1.6;
+        // Shimmering surface crest line
+        ctx.strokeStyle = isWarn
+            ? 'rgba(248, 223, 156, 0.75)'
+            : 'rgba(155, 232, 245, 0.65)';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        for (let x = 0; x <= this.logicalWidth; x += 24) {
-            const wave = Math.sin(x * 0.02 + ambientTime * 2.1) * 2.5;
-            if (x === 0) ctx.moveTo(x, channelTop + wave);
-            else ctx.lineTo(x, channelTop + wave);
+        for (let x = 108; x <= this.logicalWidth - 108; x += 24) {
+            const wave = Math.sin(x * 0.022 + ambientTime * waveSpeed) * waveAmp;
+            if (x === 108) ctx.moveTo(x, waterY + wave);
+            else ctx.lineTo(x, waterY + wave);
         }
         ctx.stroke();
+        ctx.restore();
+    }
+
+    /**
+     * Renders slipping mainspring coils, rail tracks, danger zones, and sparks.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {ReturnType<import('./hazards.js').HazardSystem['getRenderState']>} hazards
+     * @param {number} ambientTime
+     */
+    _drawMainspringCoils(ctx, hazards, ambientTime) {
+        ctx.save();
+
+        for (const coil of hazards.coils) {
+            // Visible predefined rail track
+            ctx.save();
+            ctx.setLineDash([5, 6]);
+            ctx.strokeStyle = 'rgba(229, 190, 107, 0.22)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(coil.start.x, coil.start.y);
+            ctx.lineTo(coil.end.x, coil.end.y);
+            ctx.stroke();
+            ctx.restore();
+
+            // Danger zone ring
+            ctx.save();
+            ctx.translate(coil.x, coil.y);
+            if (coil.state === CoilState.WARNING) {
+                const warnAlpha = 0.45 + Math.abs(Math.sin(ambientTime * 14)) * 0.45;
+                ctx.strokeStyle = `rgba(248, 190, 82, ${warnAlpha.toFixed(3)})`;
+                ctx.fillStyle = `rgba(248, 190, 82, ${(warnAlpha * 0.22).toFixed(3)})`;
+                ctx.lineWidth = 2.4;
+                ctx.beginPath();
+                ctx.arc(0, 0, coil.dangerRadius + 5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            } else if (coil.isDangerous) {
+                ctx.strokeStyle = 'rgba(240, 82, 108, 0.85)';
+                ctx.fillStyle = 'rgba(240, 82, 108, 0.18)';
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                ctx.arc(0, 0, coil.dangerRadius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            } else {
+                ctx.strokeStyle = 'rgba(212, 168, 88, 0.26)';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.arc(0, 0, coil.dangerRadius, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Coiled metallic spring body
+            ctx.rotate(coil.angle);
+            ctx.fillStyle = '#2b1b0e';
+            ctx.beginPath();
+            ctx.arc(0, 0, coil.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = coil.isDangerous
+                ? '#ffb39b'
+                : coil.state === CoilState.WARNING
+                    ? PALETTE.goldHighlight
+                    : PALETTE.brassMid;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            const turns = 3.2;
+            const steps = 42;
+            for (let i = 0; i <= steps; i++) {
+                const t = i / steps;
+                const r = 3 + t * (coil.radius - 4);
+                const a = t * turns * Math.PI * 2;
+                const px = Math.cos(a) * r;
+                const py = Math.sin(a) * r;
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+
+            // Center arbor rivet
+            ctx.fillStyle = coil.isDangerous ? PALETTE.rubyGlow : PALETTE.brassBright;
+            ctx.beginPath();
+            ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Collision spark burst
+        for (const s of hazards.sparks) {
+            const alpha = Math.max(0, s.life / s.maxLife);
+            ctx.fillStyle = `rgba(255, 210, 120, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, 2.8 * alpha + 1, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
         ctx.restore();
     }
 
@@ -421,7 +552,7 @@ export class Renderer {
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} ambientTime
      */
-    _drawChamberAtmosphere(ctx, ambientTime) {
+    _drawChamberAtmosphere(ctx, ambientTime, hazards = null) {
         const pulse = 0.09 + Math.sin(ambientTime * 0.85) * 0.02;
         const warmGlow = ctx.createRadialGradient(640, 320, 40, 640, 360, 420);
         warmGlow.addColorStop(0, `rgba(235, 179, 82, ${pulse})`);
@@ -429,11 +560,12 @@ export class Renderer {
         ctx.fillStyle = warmGlow;
         ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
 
-        const waterGlow = ctx.createLinearGradient(0, 540, 0, 720);
+        const waterAlpha = hazards?.water?.phase === WaterPhase.HIGH_WATER ? 0.24 : 0.14;
+        const waterGlow = ctx.createLinearGradient(0, 520, 0, 720);
         waterGlow.addColorStop(0, 'rgba(72, 180, 200, 0)');
-        waterGlow.addColorStop(1, 'rgba(72, 180, 200, 0.14)');
+        waterGlow.addColorStop(1, `rgba(72, 180, 200, ${waterAlpha})`);
         ctx.fillStyle = waterGlow;
-        ctx.fillRect(0, 540, this.logicalWidth, 180);
+        ctx.fillRect(0, 520, this.logicalWidth, 200);
     }
 
     /**
@@ -1374,10 +1506,14 @@ export class Renderer {
      * @param {number} ambientTime
      * @param {boolean} [drawingActive=false]
      */
-    _drawPantograph(ctx, pantograph, ambientTime, drawingActive = false) {
+    _drawPantograph(ctx, pantograph, ambientTime, drawingActive = false, hazards = null) {
         const { anchor, input, output, reachLimits } = pantograph;
 
         ctx.save();
+        if (hazards?.enabled && hazards.collisionCooldown > 0) {
+            const blink = 0.65 + Math.sin(ambientTime * 24) * 0.3;
+            ctx.globalAlpha = blink;
+        }
 
         // 1. Subtle reach boundary arcs around anchor
         ctx.save();

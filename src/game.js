@@ -1,5 +1,13 @@
 import { getBlueprintsForLevel } from './blueprint.js';
-import { GAME_CONFIG, INPUT_KEYS, LEVELS_REGISTRY, PANTOGRAPH_CONFIG } from './config.js';
+import {
+    GAME_CONFIG,
+    HAZARD_CONFIG,
+    INPUT_KEYS,
+    LEVEL_2_CONFIG,
+    LEVELS_REGISTRY,
+    PANTOGRAPH_CONFIG,
+} from './config.js';
+import { CoilState, HazardSystem, WaterPhase } from './hazards.js';
 import { InputManager } from './input.js';
 import { MenuController, MenuScreen } from './menu.js';
 import { PantographEngine } from './pantograph.js';
@@ -63,8 +71,10 @@ export class Game {
         this.progress = new ProgressManager();
         this.pantograph = new PantographEngine();
         this.tracing = new TracingEngine({ blueprintIndex: 0, levelNumber: 1 });
+        this.hazards = new HazardSystem();
         this.currentLevelNumber = 1;
         this.currentChallengeIndex = 0;
+        this.survivalTimeLimit = null;
         this.lastAwardedStars = 0;
         this.lastScoreBreakdown = null;
         this.lastUnlockedNextIndex = null;
@@ -81,6 +91,7 @@ export class Game {
             score: GAME_CONFIG.initialScore,
             progressPercent: GAME_CONFIG.initialProgress,
             muted: false,
+            failureReasonOverride: null,
         };
 
         this.clockTime = 0;
@@ -199,13 +210,20 @@ export class Game {
 
     _resetLevelAttemptState() {
         const levelCfg = LEVELS_REGISTRY[this.currentLevelNumber] ?? LEVELS_REGISTRY[1];
+        const isLevel2 = this.currentLevelNumber === 2;
+
         this.pantograph.setNodeCount(levelCfg.nodeCount);
         this.tracing.loadBlueprint(this.currentChallengeIndex, this.currentLevelNumber);
+        this.hazards.reset(isLevel2);
+        this.survivalTimeLimit = isLevel2
+            ? (LEVEL_2_CONFIG.survivalTimeSeconds[this.currentChallengeIndex] ?? 105)
+            : null;
 
         this.session.elapsedSeconds = 0;
         this.session.score = GAME_CONFIG.initialScore;
         this.session.progressPercent = GAME_CONFIG.initialProgress;
         this.session.levelName = this.tracing.blueprint.name;
+        this.session.failureReasonOverride = null;
         this.lastAwardedStars = 0;
         this.lastScoreBreakdown = null;
         this.lastUnlockedNextIndex = null;
@@ -229,6 +247,9 @@ export class Game {
 
     toggleDrawing() {
         if (!this.state.is(GameState.PLAYING)) {
+            return;
+        }
+        if (this.hazards.enabled && this.hazards.recoveryStunRemaining > 0) {
             return;
         }
         this._playUiTick();
@@ -274,15 +295,17 @@ export class Game {
         this.pantograph.isDragging = false;
         this.session.progressPercent = this.tracing.progressPercent;
 
-        const breakdown = calculateChallengeScore({
+        const rawBreakdown = calculateChallengeScore({
             accuracyPercent: this.tracing.accuracyPercent,
             requiredAccuracy: this.tracing.blueprint.requiredAccuracy,
             elapsedSeconds: this.session.elapsedSeconds,
             parTimeSeconds: this.tracing.blueprint.parTimeSeconds,
             offTrackPoints: this.tracing.offTrackPoints,
         });
+        const totalScore = Math.max(0, rawBreakdown.totalScore - this.hazards.scorePenalty);
+        const breakdown = { ...rawBreakdown, totalScore };
         this.lastScoreBreakdown = breakdown;
-        this.session.score = breakdown.totalScore;
+        this.session.score = totalScore;
 
         this.lastAwardedStars = calculateGearStars(
             this.tracing.accuracyPercent,
@@ -317,6 +340,14 @@ export class Game {
      */
     adjustScale(direction) {
         if (!this.state.is(GameState.PLAYING)) {
+            return;
+        }
+        if (this.hazards.enabled && this.hazards.water.leversSubmerged) {
+            this.hazards.blockedLeverFlash = 0.65;
+            this.soundFeedback.playWaterWarning({
+                muted: this.session.muted,
+                sfxVolume: this.settings.get().sfxVolume,
+            });
             return;
         }
         const prev = this.pantograph.scale;
@@ -452,6 +483,56 @@ export class Game {
         } else if (this.state.is(GameState.PLAYING)) {
             this.clockTime += dt;
             this.session.elapsedSeconds += dt;
+
+            if (this.hazards.enabled) {
+                const hazardEvents = this.hazards.update(
+                    dt,
+                    this.pantograph.getRenderState()
+                );
+
+                if (hazardEvents.waterWarned) {
+                    this.soundFeedback.playWaterWarning({
+                        muted: this.session.muted,
+                        sfxVolume: this.settings.get().sfxVolume,
+                    });
+                }
+                if (hazardEvents.coilWarned) {
+                    this.soundFeedback.playCoilWarning({
+                        muted: this.session.muted,
+                        sfxVolume: this.settings.get().sfxVolume,
+                    });
+                }
+                if (hazardEvents.collision?.hit) {
+                    this.tracing.setDrawingActive(false);
+                    this.tracing.applyAccuracyPenalty(HAZARD_CONFIG.accuracyPenaltyPerHit);
+                    this.soundFeedback.playCollision({
+                        muted: this.session.muted,
+                        sfxVolume: this.settings.get().sfxVolume,
+                    });
+                    this._syncTracingUI();
+
+                    if (this.hazards.hazardHits >= HAZARD_CONFIG.maxHazardHits) {
+                        this.session.failureReasonOverride =
+                            `Pantograph linkage damaged after ${this.hazards.hazardHits} mainspring coil impacts.`;
+                        this._failBlueprint();
+                        return;
+                    }
+                }
+
+                if (
+                    this.survivalTimeLimit !== null &&
+                    this.survivalTimeLimit - this.session.elapsedSeconds <= 0
+                ) {
+                    this.session.failureReasonOverride =
+                        'Chamber survival time expired before completing the blueprint.';
+                    this._failBlueprint();
+                    return;
+                }
+
+                this._syncHazardUI();
+                this._syncScaleUI();
+            }
+
             this._updatePantographControls(dt);
             this._updateCameraInspection(dt);
         } else if (this.state.is(GameState.LEVEL_COMPLETE)) {
@@ -479,6 +560,7 @@ export class Game {
             pointer: this.input.mouse,
             pantograph: this.pantograph.getRenderState(),
             tracing: this.tracing.getRenderState(),
+            hazards: this.hazards.getRenderState(),
         });
     }
 
@@ -516,9 +598,23 @@ export class Game {
         const nearHandle = mouse.isInside && this.pantograph.isPointNearControl(mouse.x, mouse.y);
         this.pantograph.isHovered = nearHandle;
 
-        if (mouse.justPressed && nearHandle) {
-            this.pantograph.isDragging = true;
-            this._playUiTick();
+        if (mouse.justPressed) {
+            if (nearHandle) {
+                this.pantograph.isDragging = true;
+                this._playUiTick();
+            } else if (this.hazards.enabled) {
+                const leverCheck = this.hazards.hitTestLever(mouse.x, mouse.y);
+                if (leverCheck.lever) {
+                    if (leverCheck.blocked) {
+                        this.soundFeedback.playWaterWarning({
+                            muted: this.session.muted,
+                            sfxVolume: this.settings.get().sfxVolume,
+                        });
+                    } else {
+                        this._activateChamberLever(leverCheck.lever.action);
+                    }
+                }
+            }
         }
 
         if (this.pantograph.isDragging) {
@@ -537,7 +633,9 @@ export class Game {
 
         this.pantograph.update(dt);
 
-        if (this.tracing.recordOutputPoint(this.pantograph.output)) {
+        const canRecordTrace =
+            !this.hazards.enabled || this.hazards.recoveryStunRemaining <= 0;
+        if (canRecordTrace && this.tracing.recordOutputPoint(this.pantograph.output)) {
             this.session.progressPercent = this.tracing.progressPercent;
             const previewScore = calculateChallengeScore({
                 accuracyPercent: this.tracing.accuracyPercent,
@@ -546,8 +644,10 @@ export class Game {
                 parTimeSeconds: this.tracing.blueprint.parTimeSeconds,
                 offTrackPoints: this.tracing.offTrackPoints,
             });
-            this.session.score = Math.round(
-                previewScore.accuracyScore * (this.tracing.progressPercent / 100)
+            this.session.score = Math.max(
+                0,
+                Math.round(previewScore.accuracyScore * (this.tracing.progressPercent / 100)) -
+                    this.hazards.scorePenalty
             );
             this._syncTracingUI();
 
@@ -793,16 +893,92 @@ export class Game {
         }
     }
 
+    _activateChamberLever(action) {
+        if (action === 'scale_down') {
+            this.adjustScale(-1);
+        } else if (action === 'scale_up') {
+            this.adjustScale(1);
+        } else if (action === 'toggle_draw') {
+            this.toggleDrawing();
+        } else if (action === 'clear_trace') {
+            this.clearTrace();
+        }
+    }
+
     _syncScaleUI() {
         const scale = this.pantograph.scale;
+        const submerged = this.hazards.enabled && this.hazards.water.leversSubmerged;
         if (this.hud.scaleValue) {
-            this.hud.scaleValue.textContent = `${scale.toFixed(2)}×`;
+            this.hud.scaleValue.textContent = submerged ? `${scale.toFixed(2)}×` : `${scale.toFixed(2)}×`;
         }
         if (this.hud.scaleDownBtn) {
-            this.hud.scaleDownBtn.disabled = scale <= PANTOGRAPH_CONFIG.minScale + 1e-4;
+            this.hud.scaleDownBtn.disabled =
+                submerged || scale <= PANTOGRAPH_CONFIG.minScale + 1e-4;
         }
         if (this.hud.scaleUpBtn) {
-            this.hud.scaleUpBtn.disabled = scale >= PANTOGRAPH_CONFIG.maxScale - 1e-4;
+            this.hud.scaleUpBtn.disabled =
+                submerged || scale >= PANTOGRAPH_CONFIG.maxScale - 1e-4;
+        }
+    }
+
+    _syncHazardUI() {
+        const {
+            hazardHud,
+            hazardWaterPill,
+            hazardWaterPhase,
+            hazardWaterCountdown,
+            hazardWaterFill,
+            hazardWaterLevel,
+            hazardLeversPill,
+            hazardLeversStatus,
+            hazardCoilPill,
+            hazardCoilWarning,
+            hazardHitsValue,
+        } = this.hud;
+
+        const showHazards = this.hazards.enabled && this.state.is(GameState.PLAYING);
+        if (hazardHud) {
+            hazardHud.classList.toggle('is-hidden', !showHazards);
+        }
+        if (!this.hazards.enabled) {
+            return;
+        }
+
+        const water = this.hazards.water;
+        if (hazardWaterPill) hazardWaterPill.dataset.phase = water.phase;
+        if (hazardWaterPhase) hazardWaterPhase.textContent = water.phase.replace('_', ' ');
+        if (hazardWaterCountdown) hazardWaterCountdown.textContent = water.countdownLabel;
+        if (hazardWaterFill) hazardWaterFill.style.width = `${water.levelPercent}%`;
+        if (hazardWaterLevel) hazardWaterLevel.textContent = `${water.levelPercent}%`;
+
+        if (hazardLeversPill) {
+            hazardLeversPill.dataset.alert = water.leversSubmerged ? 'warn' : '';
+        }
+        if (hazardLeversStatus) {
+            hazardLeversStatus.textContent = water.leversSubmerged ? 'Submerged' : 'Ready';
+        }
+
+        const hasSlipping = this.hazards.coils.some((c) => c.isDangerous);
+        const hasWarning = this.hazards.coils.some((c) => c.state === CoilState.WARNING);
+        const stunned = this.hazards.recoveryStunRemaining > 0;
+
+        if (hazardCoilPill) {
+            if (stunned || hasSlipping) hazardCoilPill.dataset.alert = 'danger';
+            else if (hasWarning) hazardCoilPill.dataset.alert = 'warn';
+            else hazardCoilPill.dataset.alert = '';
+        }
+        if (hazardCoilWarning) {
+            if (stunned) hazardCoilWarning.textContent = 'RECOVERING!';
+            else if (hasSlipping) hazardCoilWarning.textContent = 'COIL SLIP!';
+            else if (hasWarning) hazardCoilWarning.textContent = 'COIL WARNING!';
+            else if (this.hazards.elapsedTime < HAZARD_CONFIG.startupGraceSeconds) {
+                hazardCoilWarning.textContent = 'Safe Prep';
+            } else {
+                hazardCoilWarning.textContent = 'Clear';
+            }
+        }
+        if (hazardHitsValue) {
+            hazardHitsValue.textContent = `Hits: ${this.hazards.hazardHits}/${HAZARD_CONFIG.maxHazardHits}`;
         }
     }
 
@@ -820,6 +996,7 @@ export class Game {
         this._syncMuteUI();
         this._syncScaleUI();
         this._syncTracingUI();
+        this._syncHazardUI();
         this._updateLiveTelemetry();
 
         const {
@@ -1072,6 +1249,9 @@ export class Game {
      * @returns {string}
      */
     _formatFailureReason() {
+        if (this.session.failureReasonOverride) {
+            return this.session.failureReasonOverride;
+        }
         const evalResult = this.tracing.lastEvaluation;
         const required = this.tracing.blueprint.requiredAccuracy;
         if (!evalResult || evalResult.reason === 'no_trace') {
@@ -1084,8 +1264,24 @@ export class Game {
     }
 
     _updateLiveTelemetry() {
+        if (this.hud.timerLabel) {
+            this.hud.timerLabel.textContent = this.survivalTimeLimit !== null ? 'Remaining' : 'Time';
+        }
         if (this.hud.timer) {
-            this.hud.timer.textContent = formatTimer(this.session.elapsedSeconds);
+            if (this.survivalTimeLimit !== null) {
+                const remaining = Math.max(0, this.survivalTimeLimit - this.session.elapsedSeconds);
+                this.hud.timer.textContent = formatTimer(remaining);
+                if (this.hud.timerGroup) {
+                    this.hud.timerGroup.dataset.urgent = String(
+                        this.state.is(GameState.PLAYING) && remaining <= 15
+                    );
+                }
+            } else {
+                this.hud.timer.textContent = formatTimer(this.session.elapsedSeconds);
+                if (this.hud.timerGroup) {
+                    delete this.hud.timerGroup.dataset.urgent;
+                }
+            }
         }
         if (this.hud.pantographReadout) {
             if (this.state.isAny(GameState.MENU, GameState.LOADING)) {

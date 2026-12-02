@@ -68,6 +68,7 @@ export class TracingEngine {
         this.offTrackPoints = 0;
         this.totalUserPoints = 0;
         this._precisionSum = 0;
+        this._accuracyPenalty = 0;
 
         /** @type {{ passed: boolean, reason: string, progressPercent: number, accuracyPercent: number, missingCount: number, offTrackCount: number } | null} */
         this.lastEvaluation = null;
@@ -101,6 +102,7 @@ export class TracingEngine {
         this.offTrackPoints = 0;
         this.totalUserPoints = 0;
         this._precisionSum = 0;
+        this._accuracyPenalty = 0;
         this.lastEvaluation = null;
 
         for (const sample of this.blueprint.targetSamples) {
@@ -303,15 +305,29 @@ export class TracingEngine {
         }
     }
 
+    /**
+     * Applies a balanced hazard penalty to accuracy and refreshes live percentages.
+     * @param {number} pointsDelta
+     */
+    applyAccuracyPenalty(pointsDelta) {
+        this._accuracyPenalty = Math.min(60, this._accuracyPenalty + Math.max(0, pointsDelta));
+        this._recomputePercentages();
+    }
+
     _recomputePercentages() {
         this.progressPercent =
             this.totalSamples > 0
                 ? Math.min(100, Math.round((this.coveredSamples / this.totalSamples) * 100))
                 : 0;
 
+        const rawAcc =
+            this.totalUserPoints > 0
+                ? Math.round((this._precisionSum / this.totalUserPoints) * 100)
+                : 0;
+
         this.accuracyPercent =
             this.totalUserPoints > 0
-                ? Math.max(0, Math.min(100, Math.round((this._precisionSum / this.totalUserPoints) * 100)))
+                ? Math.max(0, Math.min(100, rawAcc - this._accuracyPenalty))
                 : 0;
     }
 
