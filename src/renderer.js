@@ -1,5 +1,5 @@
 import { GAME_CONFIG, HAZARD_CONFIG, PALETTE, WATCH_LAYOUT } from './config.js';
-import { CoilState, WaterPhase } from './hazards.js';
+import { CoilState, ObstacleState, ObstacleType, WaterPhase } from './hazards.js';
 import { GameState } from './state.js';
 
 const GEAR_TONES = Object.freeze({
@@ -175,6 +175,7 @@ export class Renderer {
             viewState.state !== GameState.MENU &&
             viewState.state !== GameState.LOADING
         ) {
+            this._drawClockworkObstacles(ctx, viewState.hazards, viewState.ambientTime);
             this._drawMainspringCoils(ctx, viewState.hazards, viewState.ambientTime);
             this._drawChamberWater(ctx, viewState.hazards, viewState.ambientTime);
         }
@@ -549,6 +550,313 @@ export class Renderer {
         }
 
         ctx.restore();
+    }
+
+    /**
+     * Renders Level 3 moving clockwork obstacles, boundaries, warning beacons,
+     * and active collision zones.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {ReturnType<import('./hazards.js').HazardSystem['getRenderState']>} hazards
+     * @param {number} ambientTime
+     */
+    _drawClockworkObstacles(ctx, hazards, ambientTime) {
+        if (!hazards.obstacles || hazards.obstacles.length === 0) {
+            return;
+        }
+
+        const drawers = {
+            [ObstacleType.GEAR_BARRIER]: (obs) => this._drawGearBarrier(ctx, obs, ambientTime),
+            [ObstacleType.SLIDING_BLOCK]: (obs) => this._drawSlidingBlock(ctx, obs, ambientTime),
+            [ObstacleType.PENDULUM_HAMMER]: (obs) => this._drawPendulumHammer(ctx, obs, ambientTime),
+            [ObstacleType.CLOCKWORK_ARM]: (obs) => this._drawClockworkArm(ctx, obs, ambientTime),
+        };
+
+        ctx.save();
+        for (const obs of hazards.obstacles) {
+            const drawFn = drawers[obs.type];
+            if (drawFn) {
+                drawFn(obs);
+            }
+        }
+        ctx.restore();
+    }
+
+    _getObstacleColors(obs, ambientTime) {
+        const isWarn = obs.state === ObstacleState.WARNING;
+        const isActive = obs.isDangerous;
+        const warnFlash = 0.45 + Math.abs(Math.sin(ambientTime * 14)) * 0.55;
+        return {
+            isWarn,
+            isActive,
+            warnFlash,
+            stroke: isActive
+                ? 'rgba(240, 82, 108, 0.92)'
+                : isWarn
+                    ? `rgba(248, 190, 82, ${warnFlash.toFixed(3)})`
+                    : 'rgba(212, 168, 88, 0.34)',
+            fill: isActive
+                ? 'rgba(240, 82, 108, 0.18)'
+                : isWarn
+                    ? `rgba(248, 190, 82, ${(warnFlash * 0.22).toFixed(3)})`
+                    : 'rgba(212, 168, 88, 0.05)',
+        };
+    }
+
+    _drawWarningBeacon(ctx, x, y, obs, ambientTime) {
+        if (obs.state !== ObstacleState.WARNING && !obs.isDangerous) {
+            return;
+        }
+        const flash = 0.5 + 0.5 * Math.sin(ambientTime * 16);
+        ctx.save();
+        ctx.fillStyle = obs.isDangerous ? '#f0526c' : `rgba(248, 190, 82, ${(0.55 + flash * 0.45).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, obs.isDangerous ? 5 : 4 + flash * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (obs.state === ObstacleState.WARNING) {
+            ctx.font = '700 10px Cinzel, serif';
+            ctx.fillStyle = '#ffe59f';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('!', x, y - 12);
+        }
+        ctx.restore();
+    }
+
+    _drawGearBarrier(ctx, obs, ambientTime) {
+        const colors = this._getObstacleColors(obs, ambientTime);
+        const outerLimit = obs.outerRadius + obs.toothDepth;
+
+        ctx.save();
+        ctx.translate(obs.x, obs.y);
+
+        // Defined rotation boundary ring
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = colors.stroke;
+        ctx.lineWidth = colors.isActive || colors.isWarn ? 2.2 : 1.3;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerLimit + 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Visible active opposing barrier sectors (collision arcs)
+        for (const baseAngle of [obs.angle, obs.angle + Math.PI]) {
+            ctx.fillStyle = colors.fill;
+            ctx.strokeStyle = colors.stroke;
+            ctx.lineWidth = colors.isActive ? 2.4 : 1.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, outerLimit, baseAngle - obs.sectorHalfAngle, baseAngle + obs.sectorHalfAngle);
+            ctx.arc(0, 0, obs.innerRimRadius, baseAngle + obs.sectorHalfAngle, baseAngle - obs.sectorHalfAngle, true);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+        }
+
+        // Rotating gear body with prominent teeth along active barrier arcs
+        ctx.rotate(obs.angle);
+        ctx.fillStyle = colors.isActive ? '#4a1d19' : '#3d2814';
+        ctx.strokeStyle = colors.isActive ? '#ff9eb0' : colors.isWarn ? PALETTE.goldHighlight : PALETTE.brassMid;
+        ctx.lineWidth = 2;
+
+        const toothCount = obs.teeth;
+        const step = (Math.PI * 2) / toothCount;
+        ctx.beginPath();
+        for (let i = 0; i < toothCount; i++) {
+            const a = i * step;
+            const inSector =
+                Math.abs(((a + Math.PI) % (Math.PI * 2)) - Math.PI) <= obs.sectorHalfAngle ||
+                Math.abs(((a + Math.PI + Math.PI) % (Math.PI * 2)) - Math.PI) <= obs.sectorHalfAngle;
+            const rTop = inSector ? obs.outerRadius + obs.toothDepth : obs.outerRadius - 2;
+            const rBase = obs.outerRadius - 8;
+            ctx.lineTo(Math.cos(a - step * 0.28) * rBase, Math.sin(a - step * 0.28) * rBase);
+            ctx.lineTo(Math.cos(a - step * 0.16) * rTop, Math.sin(a - step * 0.16) * rTop);
+            ctx.lineTo(Math.cos(a + step * 0.16) * rTop, Math.sin(a + step * 0.16) * rTop);
+            ctx.lineTo(Math.cos(a + step * 0.28) * rBase, Math.sin(a + step * 0.28) * rBase);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Central hub axle
+        ctx.fillStyle = colors.isActive ? PALETTE.rubyGlow : PALETTE.brassBright;
+        ctx.beginPath();
+        ctx.arc(0, 0, obs.hubRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#1b1108';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.restore();
+        this._drawWarningBeacon(ctx, obs.x, obs.y - outerLimit - 8, obs, ambientTime);
+    }
+
+    _drawSlidingBlock(ctx, obs, ambientTime) {
+        const colors = this._getObstacleColors(obs, ambientTime);
+        const halfW = obs.width * 0.5;
+        const halfH = obs.height * 0.5;
+        const minX = Math.min(obs.start.x, obs.end.x) - halfW - 6;
+        const maxX = Math.max(obs.start.x, obs.end.x) + halfW + 6;
+
+        // Horizontal slide rail and fixed mechanical bumper stops
+        ctx.save();
+        ctx.fillStyle = 'rgba(20, 14, 9, 0.75)';
+        ctx.fillRect(minX, obs.start.y - 5, maxX - minX, 10);
+        ctx.strokeStyle = colors.stroke;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([6, 5]);
+        ctx.strokeRect(minX, obs.start.y - halfH - 2, maxX - minX, obs.height + 4);
+        ctx.setLineDash([]);
+
+        for (const bumperX of [minX, maxX - 8]) {
+            ctx.fillStyle = '#6f4c20';
+            ctx.fillRect(bumperX, obs.start.y - halfH - 4, 8, obs.height + 8);
+            ctx.strokeStyle = PALETTE.brassBright;
+            ctx.strokeRect(bumperX, obs.start.y - halfH - 4, 8, obs.height + 8);
+        }
+
+        // Sliding brass block body
+        ctx.translate(obs.x, obs.y);
+        const blockGrad = ctx.createLinearGradient(0, -halfH, 0, halfH);
+        blockGrad.addColorStop(0, colors.isActive ? '#d97157' : '#d8ae5e');
+        blockGrad.addColorStop(0.5, colors.isActive ? '#7f2424' : '#7a5220');
+        blockGrad.addColorStop(1, '#2f1c0b');
+
+        ctx.fillStyle = blockGrad;
+        ctx.beginPath();
+        ctx.roundRect(-halfW, -halfH, obs.width, obs.height, 4);
+        ctx.fill();
+
+        ctx.strokeStyle = colors.stroke;
+        ctx.lineWidth = colors.isActive || colors.isWarn ? 2.5 : 1.5;
+        ctx.stroke();
+
+        // Hazard diagonal chevrons
+        ctx.strokeStyle = colors.isActive ? 'rgba(255, 195, 195, 0.55)' : 'rgba(248, 223, 156, 0.35)';
+        ctx.lineWidth = 2;
+        for (let sx = -halfW + 10; sx < halfW - 6; sx += 14) {
+            ctx.beginPath();
+            ctx.moveTo(sx, halfH - 4);
+            ctx.lineTo(sx + 8, -halfH + 4);
+            ctx.stroke();
+        }
+        ctx.restore();
+
+        this._drawWarningBeacon(ctx, obs.x, obs.y - halfH - 10, obs, ambientTime);
+    }
+
+    _drawPendulumHammer(ctx, obs, ambientTime) {
+        const colors = this._getObstacleColors(obs, ambientTime);
+
+        ctx.save();
+        // Swept boundary arc corridor
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = colors.stroke;
+        ctx.lineWidth = colors.isActive || colors.isWarn ? 2.1 : 1.3;
+        ctx.beginPath();
+        ctx.arc(obs.pivot.x, obs.pivot.y, obs.length, obs.minAngle, obs.maxAngle);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Danger aura around hammer head
+        ctx.fillStyle = colors.fill;
+        ctx.strokeStyle = colors.stroke;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(obs.headX, obs.headY, obs.headRadius + 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Rigid pendulum shaft
+        ctx.strokeStyle = colors.isActive ? '#ffb39b' : PALETTE.brassBright;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(obs.pivot.x, obs.pivot.y);
+        ctx.lineTo(obs.headX, obs.headY);
+        ctx.stroke();
+
+        // Top pivot mount
+        ctx.fillStyle = '#33200f';
+        ctx.strokeStyle = PALETTE.brassBright;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(obs.pivot.x, obs.pivot.y, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Heavy brass hammer head rotated perpendicular to shaft
+        ctx.translate(obs.headX, obs.headY);
+        ctx.rotate(obs.angle - Math.PI * 0.5);
+        const hw = obs.headWidth * 0.5;
+        const hh = obs.headHeight * 0.5;
+        ctx.fillStyle = colors.isActive ? '#7f2424' : '#734f20';
+        ctx.beginPath();
+        ctx.roundRect(-hw, -hh, obs.headWidth, obs.headHeight, 5);
+        ctx.fill();
+        ctx.strokeStyle = colors.isActive ? '#ff9eb0' : PALETTE.goldHighlight;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+
+        this._drawWarningBeacon(ctx, obs.pivot.x, obs.pivot.y + 18, obs, ambientTime);
+    }
+
+    _drawClockworkArm(ctx, obs, ambientTime) {
+        const colors = this._getObstacleColors(obs, ambientTime);
+
+        ctx.save();
+        // Circular swept perimeter boundary
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = colors.stroke;
+        ctx.lineWidth = colors.isActive || colors.isWarn ? 2.1 : 1.25;
+        ctx.beginPath();
+        ctx.arc(obs.pivot.x, obs.pivot.y, obs.length + (obs.tipRadius ?? 11), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Sweeping arm danger halo & bar
+        ctx.strokeStyle = colors.fill;
+        ctx.lineWidth = ((obs.armRadius ?? 8) + 6) * 2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(obs.tailX, obs.tailY);
+        ctx.lineTo(obs.tipX, obs.tipY);
+        ctx.stroke();
+
+        ctx.strokeStyle = colors.isActive ? '#f49d8a' : PALETTE.brassBright;
+        ctx.lineWidth = (obs.armRadius ?? 8) * 1.6;
+        ctx.beginPath();
+        ctx.moveTo(obs.tailX, obs.tailY);
+        ctx.lineTo(obs.tipX, obs.tipY);
+        ctx.stroke();
+
+        // Counterweight tail & sweeping striker tip
+        ctx.fillStyle = '#4a3117';
+        ctx.strokeStyle = PALETTE.brassMid;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(obs.tailX, obs.tailY, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = colors.isActive ? PALETTE.rubyGlow : colors.isWarn ? PALETTE.goldHighlight : PALETTE.brassBright;
+        ctx.strokeStyle = colors.stroke;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(obs.tipX, obs.tipY, obs.tipRadius ?? 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Fixed pivot hub
+        ctx.fillStyle = '#26170a';
+        ctx.strokeStyle = PALETTE.brassBright;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(obs.pivot.x, obs.pivot.y, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+        this._drawWarningBeacon(ctx, obs.pivot.x, obs.pivot.y - 20, obs, ambientTime);
     }
 
     /**

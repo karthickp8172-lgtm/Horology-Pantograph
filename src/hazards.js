@@ -15,6 +15,19 @@ export const CoilState = Object.freeze({
     SLIPPING: 'SLIPPING',
 });
 
+export const ObstacleType = Object.freeze({
+    GEAR_BARRIER: 'gear_barrier',
+    SLIDING_BLOCK: 'sliding_block',
+    PENDULUM_HAMMER: 'pendulum_hammer',
+    CLOCKWORK_ARM: 'clockwork_arm',
+});
+
+export const ObstacleState = Object.freeze({
+    RESTING: 'RESTING',
+    WARNING: 'WARNING',
+    ACTIVE: 'ACTIVE',
+});
+
 /**
  * Smooth cubic hermite interpolation in [0, 1].
  * @param {number} t
@@ -23,6 +36,113 @@ export const CoilState = Object.freeze({
 function smoothstep(t) {
     const c = Math.max(0, Math.min(1, t));
     return c * c * (3 - 2 * c);
+}
+
+/**
+ * Returns smallest unsigned angular separation in [0, PI].
+ * @param {number} a
+ * @param {number} b
+ * @returns {number}
+ */
+export function wrapAngleDiff(a, b) {
+    const twoPi = Math.PI * 2;
+    let diff = Math.abs((a - b) % twoPi);
+    if (diff > Math.PI) {
+        diff = twoPi - diff;
+    }
+    return diff;
+}
+
+/**
+ * Orientation cross product (b - a) x (c - a) for 2D intersection tests.
+ */
+function orient2d(a, b, c) {
+    return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+function pointOnBox(p, a, b) {
+    return (
+        p.x >= Math.min(a.x, b.x) - 1e-6 &&
+        p.x <= Math.max(a.x, b.x) + 1e-6 &&
+        p.y >= Math.min(a.y, b.y) - 1e-6 &&
+        p.y <= Math.max(a.y, b.y) + 1e-6
+    );
+}
+
+/**
+ * Exact closed-form 2D segment-to-segment distance.
+ * @param {{ x: number, y: number }} a1
+ * @param {{ x: number, y: number }} a2
+ * @param {{ x: number, y: number }} b1
+ * @param {{ x: number, y: number }} b2
+ * @returns {number}
+ */
+export function segmentToSegmentDistance(a1, a2, b1, b2) {
+    const d1 = orient2d(a1, a2, b1);
+    const d2 = orient2d(a1, a2, b2);
+    const d3 = orient2d(b1, b2, a1);
+    const d4 = orient2d(b1, b2, a2);
+
+    if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+        return 0;
+    }
+    if (Math.abs(d1) < 1e-6 && pointOnBox(b1, a1, a2)) return 0;
+    if (Math.abs(d2) < 1e-6 && pointOnBox(b2, a1, a2)) return 0;
+    if (Math.abs(d3) < 1e-6 && pointOnBox(a1, b1, b2)) return 0;
+    if (Math.abs(d4) < 1e-6 && pointOnBox(a2, b1, b2)) return 0;
+
+    return Math.min(
+        pointToSegmentDistance(a1, b1, b2),
+        pointToSegmentDistance(a2, b1, b2),
+        pointToSegmentDistance(b1, a1, a2),
+        pointToSegmentDistance(b2, a1, a2)
+    );
+}
+
+/**
+ * Parametric slab intersection test between segment p1->p2 and padded AABB.
+ * @param {{ x: number, y: number }} p1
+ * @param {{ x: number, y: number }} p2
+ * @param {number} minX
+ * @param {number} maxX
+ * @param {number} minY
+ * @param {number} maxY
+ * @param {number} [pad=0]
+ * @returns {boolean}
+ */
+export function segmentIntersectsAABB(p1, p2, minX, maxX, minY, maxY, pad = 0) {
+    const x0 = minX - pad;
+    const x1 = maxX + pad;
+    const y0 = minY - pad;
+    const y1 = maxY + pad;
+
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    let tMin = 0;
+    let tMax = 1;
+
+    const axes = [
+        [-dx, p1.x - x0],
+        [dx, x1 - p1.x],
+        [-dy, p1.y - y0],
+        [dy, y1 - p1.y],
+    ];
+    for (const [p, q] of axes) {
+        if (Math.abs(p) < 1e-8) {
+            if (q < 0) return false;
+        } else {
+            const ratio = q / p;
+            if (p < 0) {
+                if (ratio > tMax) return false;
+                if (ratio > tMin) tMin = ratio;
+            } else {
+                if (ratio < tMin) return false;
+                if (ratio < tMax) tMax = ratio;
+            }
+        }
+    }
+
+    return tMin <= tMax;
 }
 
 /**
@@ -35,9 +155,11 @@ export class HazardSystem {
     constructor() {
         this.enabled = false;
         this.levelNumber = 2;
+        this.challengeIndex = 0;
         this.elapsedTime = 0;
         this.waterCycleTime = 0;
         this._waterProfile = HAZARD_CONFIG.waterCycle;
+        this.maxHazardHits = HAZARD_CONFIG.maxHazardHits;
 
         this.water = {
             phase: WaterPhase.SAFE,
@@ -52,6 +174,9 @@ export class HazardSystem {
         /** @type {Array<{ id: string, x: number, y: number, angle: number, start: { x: number, y: number }, end: { x: number, y: number }, radius: number, dangerRadius: number, cycleSeconds: number, warningDuration: number, initialOffset: number, state: string, isDangerous: boolean, warningPulse: number }>} */
         this.coils = [];
 
+        /** @type {Array<object>} */
+        this.obstacles = [];
+
         /** @type {Array<{ x: number, y: number, vx: number, vy: number, life: number, maxLife: number }>} */
         this.sparks = [];
 
@@ -62,23 +187,28 @@ export class HazardSystem {
         this.scorePenalty = 0;
         this.accuracyPenalty = 0;
         this.blockedLeverFlash = 0;
+        this.lastImpact = null;
 
-        this.reset(false, 2);
+        this.reset(false, 2, 0);
     }
 
     /**
-     * Resets all hazard timers, water phase, coil positions, and penalties.
+     * Resets all hazard timers, water phase, coils, Level 3 moving obstacles, and penalties.
      * Supports Level 2 and Level 3 difficulty profiles without duplicating hazard code.
      * @param {boolean} enabled True when running Level 2 or Level 3.
      * @param {number} [levelNumber=2]
+     * @param {number} [challengeIndex=0]
      */
-    reset(enabled, levelNumber = 2) {
+    reset(enabled, levelNumber = 2, challengeIndex = 0) {
         this.enabled = Boolean(enabled);
         this.levelNumber = levelNumber;
+        this.challengeIndex = challengeIndex;
         this._waterProfile =
             levelNumber === 3 ? HAZARD_CONFIG.level3WaterCycle : HAZARD_CONFIG.waterCycle;
         const coilConfigs =
             levelNumber === 3 ? HAZARD_CONFIG.level3Coils : HAZARD_CONFIG.coils;
+        this.maxHazardHits =
+            levelNumber === 3 ? HAZARD_CONFIG.level3MaxHazardHits : HAZARD_CONFIG.maxHazardHits;
 
         this.elapsedTime = 0;
         this.waterCycleTime = 0;
@@ -89,6 +219,7 @@ export class HazardSystem {
         this.scorePenalty = 0;
         this.accuracyPenalty = 0;
         this.blockedLeverFlash = 0;
+        this.lastImpact = null;
         this.sparks = [];
 
         const riseStart =
@@ -119,22 +250,143 @@ export class HazardSystem {
             isDangerous: false,
             warningPulse: 0,
         }));
+
+        const arrangementList = HAZARD_CONFIG.level3Obstacles ?? [];
+        const obstacleConfigs =
+            levelNumber === 3
+                ? (arrangementList[challengeIndex] ?? arrangementList[0] ?? [])
+                : [];
+        this.obstacles = obstacleConfigs.map((cfg) => this._createObstacleInstance(cfg));
     }
 
     /**
-     * Advances water cycle, coil trajectories, cooldowns, and particles using delta time.
+     * Instantiates an obstacle state object clamped strictly within chamber interior bounds.
+     * @param {object} cfg
+     */
+    _createObstacleInstance(cfg) {
+        const bounds = HAZARD_CONFIG.chamberStructures.interiorBounds;
+        const base = {
+            ...cfg,
+            state: ObstacleState.RESTING,
+            isDangerous: false,
+            warningPulse: 0,
+            activationCountdown: Math.max(0, (cfg.activationDelay ?? 3.0) - this.elapsedTime),
+        };
+
+        if (cfg.type === ObstacleType.GEAR_BARRIER) {
+            const pad = cfg.outerRadius + cfg.toothDepth;
+            return {
+                ...base,
+                x: Math.max(bounds.minX + pad, Math.min(bounds.maxX - pad, cfg.x)),
+                y: Math.max(bounds.minY + pad, Math.min(bounds.maxY - pad, cfg.y)),
+                angle: 0,
+            };
+        }
+
+        if (cfg.type === ObstacleType.SLIDING_BLOCK) {
+            const halfW = cfg.width * 0.5;
+            const halfH = cfg.height * 0.5;
+            const safeStartX = Math.max(bounds.minX + halfW, Math.min(bounds.maxX - halfW, cfg.start.x));
+            const safeEndX = Math.max(bounds.minX + halfW, Math.min(bounds.maxX - halfW, cfg.end.x));
+            const safeY = Math.max(bounds.minY + halfH, Math.min(bounds.maxY - halfH, cfg.start.y));
+            return {
+                ...base,
+                start: { x: safeStartX, y: safeY },
+                end: { x: safeEndX, y: safeY },
+                x: safeStartX,
+                y: safeY,
+            };
+        }
+
+        if (cfg.type === ObstacleType.PENDULUM_HAMMER) {
+            const headAngle = cfg.minAngle;
+            const clampedHead = this._clampPointToInterior(
+                cfg.pivot.x + Math.cos(headAngle) * cfg.length,
+                cfg.pivot.y + Math.sin(headAngle) * cfg.length,
+                cfg.headRadius
+            );
+            return {
+                ...base,
+                pivot: { ...cfg.pivot },
+                angle: headAngle,
+                headX: clampedHead.x,
+                headY: clampedHead.y,
+            };
+        }
+
+        // CLOCKWORK_ARM
+        const restAngle = cfg.restAngle ?? -Math.PI * 0.5;
+        const armReach = cfg.tipRadius ?? 10;
+        const tip = this._clampPointToInterior(
+            cfg.pivot.x + Math.cos(restAngle) * cfg.length,
+            cfg.pivot.y + Math.sin(restAngle) * cfg.length,
+            armReach
+        );
+        const tail = this._clampPointToInterior(
+            cfg.pivot.x - Math.cos(restAngle) * (cfg.tailLength ?? 0),
+            cfg.pivot.y - Math.sin(restAngle) * (cfg.tailLength ?? 0),
+            armReach
+        );
+        return {
+            ...base,
+            pivot: { ...cfg.pivot },
+            angle: restAngle,
+            tipX: tip.x,
+            tipY: tip.y,
+            tailX: tail.x,
+            tailY: tail.y,
+        };
+    }
+
+    /**
+     * Prevents any obstacle extent from crossing fixed chamber pillars, bridge, or platforms.
+     * @param {number} x
+     * @param {number} y
+     * @param {number} pad
+     */
+    _clampPointToInterior(x, y, pad = 0) {
+        const bounds = HAZARD_CONFIG.chamberStructures.interiorBounds;
+        let cx = Math.max(bounds.minX + pad, Math.min(bounds.maxX - pad, x));
+        let cy = Math.max(bounds.minY + pad, Math.min(bounds.maxY - pad, y));
+
+        for (const rect of HAZARD_CONFIG.chamberStructures.fixedObstacles) {
+            const minX = rect.x - pad;
+            const maxX = rect.x + rect.w + pad;
+            const minY = rect.y - pad;
+            const maxY = rect.y + rect.h + pad;
+            if (cx > minX && cx < maxX && cy > minY && cy < maxY) {
+                const distances = [
+                    { axis: 'x', val: minX, d: Math.abs(cx - minX) },
+                    { axis: 'x', val: maxX, d: Math.abs(maxX - cx) },
+                    { axis: 'y', val: minY, d: Math.abs(cy - minY) },
+                    { axis: 'y', val: maxY, d: Math.abs(maxY - cy) },
+                ];
+                distances.sort((a, b) => a.d - b.d);
+                if (distances[0].axis === 'x') cx = distances[0].val;
+                else cy = distances[0].val;
+            }
+        }
+        return { x: cx, y: cy };
+    }
+
+    /**
+     * Advances water cycle, coil trajectories, moving clockwork obstacles, cooldowns, and sparks using dt.
      * @param {number} dt
      * @param {ReturnType<import('./pantograph.js').PantographEngine['getRenderState']> | null} pantographState
      * @returns {{
      *   waterWarned: boolean,
      *   coilWarned: boolean,
-     *   collision: { hit: boolean, x: number, y: number } | null,
+     *   obstacleWarned: boolean,
+     *   warnedObstacleType: string | null,
+     *   collision: { hit: boolean, x: number, y: number, sourceType?: string, sourceLabel?: string } | null,
      * }}
      */
     update(dt, pantographState) {
         const events = {
             waterWarned: false,
             coilWarned: false,
+            obstacleWarned: false,
+            warnedObstacleType: null,
             collision: null,
         };
 
@@ -151,6 +403,10 @@ export class HazardSystem {
         this._updateSparks(dt);
         events.waterWarned = this._updateWaterCycle(dt);
         events.coilWarned = this._updateCoils(dt);
+
+        const obsWarning = this._updateObstacles(dt);
+        events.obstacleWarned = obsWarning.warned;
+        events.warnedObstacleType = obsWarning.type;
 
         if (
             pantographState &&
@@ -294,51 +550,356 @@ export class HazardSystem {
     }
 
     /**
-     * Checks coil danger radii against input, output, and pantograph linkage arms.
+     * Updates all Level 3 moving clockwork obstacles cleanly via type-keyed handlers.
+     * @param {number} dt
+     * @returns {{ warned: boolean, type: string | null }}
+     */
+    _updateObstacles(dt) {
+        if (!this.obstacles || this.obstacles.length === 0) {
+            return { warned: false, type: null };
+        }
+
+        const handlers = {
+            [ObstacleType.GEAR_BARRIER]: (obs, activeTime) => this._updateGearBarrier(obs, activeTime, dt),
+            [ObstacleType.SLIDING_BLOCK]: (obs, activeTime) => this._updateSlidingBlock(obs, activeTime),
+            [ObstacleType.PENDULUM_HAMMER]: (obs, activeTime) => this._updatePendulumHammer(obs, activeTime),
+            [ObstacleType.CLOCKWORK_ARM]: (obs, activeTime) => this._updateClockworkArm(obs, activeTime),
+        };
+
+        let warned = false;
+        let warnedType = null;
+
+        for (const obs of this.obstacles) {
+            const delay = obs.activationDelay ?? HAZARD_CONFIG.startupGraceSeconds;
+            if (this.elapsedTime < delay) {
+                obs.state = ObstacleState.RESTING;
+                obs.isDangerous = false;
+                obs.warningPulse = 0;
+                obs.activationCountdown = delay - this.elapsedTime;
+                continue;
+            }
+
+            obs.activationCountdown = 0;
+            const prevState = obs.state;
+            const activeTime = this.elapsedTime - delay;
+            const handler = handlers[obs.type];
+            if (handler) {
+                handler(obs, activeTime);
+            }
+
+            if (prevState !== ObstacleState.WARNING && obs.state === ObstacleState.WARNING) {
+                warned = true;
+                warnedType = obs.type;
+            }
+        }
+
+        return { warned, type: warnedType };
+    }
+
+    _updateGearBarrier(obs, activeTime, dt) {
+        const period = obs.safeDuration + obs.warningDuration + obs.activeDuration;
+        const localT = (activeTime + obs.initialOffset) % period;
+        const warnEnd = obs.safeDuration + obs.warningDuration;
+
+        if (localT < obs.safeDuration) {
+            obs.state = ObstacleState.RESTING;
+            obs.isDangerous = false;
+            obs.warningPulse = 0;
+            obs.angle += dt * obs.angularSpeed * 0.25;
+        } else if (localT < warnEnd) {
+            obs.state = ObstacleState.WARNING;
+            obs.isDangerous = false;
+            obs.warningPulse = (localT - obs.safeDuration) / obs.warningDuration;
+            obs.angle += dt * obs.angularSpeed * 0.55;
+        } else {
+            obs.state = ObstacleState.ACTIVE;
+            obs.isDangerous = true;
+            obs.warningPulse = 1;
+            obs.angle += dt * obs.angularSpeed;
+        }
+    }
+
+    _updateSlidingBlock(obs, activeTime) {
+        const halfCycle = obs.dwellDuration + obs.warningDuration + obs.slideDuration;
+        const cycle = halfCycle * 2;
+        const localT = (activeTime + obs.initialOffset) % cycle;
+        const forward = localT < halfCycle;
+        const subT = forward ? localT : localT - halfCycle;
+        const warnEnd = obs.dwellDuration + obs.warningDuration;
+
+        let progress = forward ? 0 : 1;
+        let jitter = 0;
+
+        if (subT < obs.dwellDuration) {
+            obs.state = ObstacleState.RESTING;
+            obs.isDangerous = false;
+            obs.warningPulse = 0;
+        } else if (subT < warnEnd) {
+            obs.state = ObstacleState.WARNING;
+            obs.isDangerous = false;
+            obs.warningPulse = (subT - obs.dwellDuration) / obs.warningDuration;
+            jitter = Math.sin(activeTime * 46) * 2.2;
+        } else {
+            obs.state = ObstacleState.ACTIVE;
+            obs.isDangerous = true;
+            obs.warningPulse = 1;
+            const frac = smoothstep((subT - warnEnd) / Math.max(0.15, obs.slideDuration));
+            progress = forward ? frac : 1 - frac;
+        }
+
+        const rawX = obs.start.x + (obs.end.x - obs.start.x) * progress + jitter;
+        const rawY = obs.start.y + (obs.end.y - obs.start.y) * progress;
+        const bounds = HAZARD_CONFIG.chamberStructures.interiorBounds;
+        const halfW = obs.width * 0.5;
+        const halfH = obs.height * 0.5;
+        obs.x = Math.max(bounds.minX + halfW, Math.min(bounds.maxX - halfW, rawX));
+        obs.y = Math.max(bounds.minY + halfH, Math.min(bounds.maxY - halfH, rawY));
+    }
+
+    _updatePendulumHammer(obs, activeTime) {
+        const halfCycle = obs.dwellDuration + obs.warningDuration + obs.swingDuration;
+        const cycle = halfCycle * 2;
+        const localT = (activeTime + obs.initialOffset) % cycle;
+        const forward = localT < halfCycle;
+        const subT = forward ? localT : localT - halfCycle;
+        const warnEnd = obs.dwellDuration + obs.warningDuration;
+
+        let progress = forward ? 0 : 1;
+        let angleJitter = 0;
+
+        if (subT < obs.dwellDuration) {
+            obs.state = ObstacleState.RESTING;
+            obs.isDangerous = false;
+            obs.warningPulse = 0;
+        } else if (subT < warnEnd) {
+            obs.state = ObstacleState.WARNING;
+            obs.isDangerous = false;
+            obs.warningPulse = (subT - obs.dwellDuration) / obs.warningDuration;
+            angleJitter = Math.sin(activeTime * 44) * 0.028;
+        } else {
+            obs.state = ObstacleState.ACTIVE;
+            obs.isDangerous = true;
+            obs.warningPulse = 1;
+            const frac = smoothstep((subT - warnEnd) / Math.max(0.15, obs.swingDuration));
+            progress = forward ? frac : 1 - frac;
+        }
+
+        obs.angle = obs.minAngle + (obs.maxAngle - obs.minAngle) * progress + angleJitter;
+        const clampedHead = this._clampPointToInterior(
+            obs.pivot.x + Math.cos(obs.angle) * obs.length,
+            obs.pivot.y + Math.sin(obs.angle) * obs.length,
+            obs.headRadius
+        );
+        obs.headX = clampedHead.x;
+        obs.headY = clampedHead.y;
+    }
+
+    _updateClockworkArm(obs, activeTime) {
+        const period = obs.safeDuration + obs.warningDuration + obs.activeDuration;
+        const localT = (activeTime + obs.initialOffset) % period;
+        const warnEnd = obs.safeDuration + obs.warningDuration;
+        const restAngle = obs.restAngle ?? -Math.PI * 0.5;
+        const dir = obs.sweepDirection ?? 1;
+
+        if (localT < obs.safeDuration) {
+            obs.state = ObstacleState.RESTING;
+            obs.isDangerous = false;
+            obs.warningPulse = 0;
+            obs.angle = restAngle;
+        } else if (localT < warnEnd) {
+            obs.state = ObstacleState.WARNING;
+            obs.isDangerous = false;
+            obs.warningPulse = (localT - obs.safeDuration) / obs.warningDuration;
+            obs.angle = restAngle + Math.sin(activeTime * 46) * 0.045;
+        } else {
+            obs.state = ObstacleState.ACTIVE;
+            obs.isDangerous = true;
+            obs.warningPulse = 1;
+            const frac = (localT - warnEnd) / Math.max(0.2, obs.activeDuration);
+            obs.angle = restAngle + dir * Math.PI * 2 * frac;
+        }
+
+        const armReach = obs.tipRadius ?? 10;
+        const tip = this._clampPointToInterior(
+            obs.pivot.x + Math.cos(obs.angle) * obs.length,
+            obs.pivot.y + Math.sin(obs.angle) * obs.length,
+            armReach
+        );
+        const tail = this._clampPointToInterior(
+            obs.pivot.x - Math.cos(obs.angle) * (obs.tailLength ?? 0),
+            obs.pivot.y - Math.sin(obs.angle) * (obs.tailLength ?? 0),
+            armReach
+        );
+        obs.tipX = tip.x;
+        obs.tipY = tip.y;
+        obs.tailX = tail.x;
+        obs.tailY = tail.y;
+    }
+
+    /**
+     * Checks coils and moving clockwork obstacles against all movable pantograph
+     * joints and linkage arms, recording at most one hit per cooldown window.
      * @param {ReturnType<import('./pantograph.js').PantographEngine['getRenderState']>} pantographState
      */
     _checkPantographCollision(pantographState) {
         const armRadiusPad = 7;
+        const movableJoints = (pantographState.joints ?? []).filter((j) => j.id !== 'anchor');
 
         for (const coil of this.coils) {
             if (!coil.isDangerous) {
                 continue;
             }
-
             const hitThreshold = coil.dangerRadius + armRadiusPad;
-            let hit = false;
+            const jointHit = movableJoints.some((j) => {
+                const extra = j.role === 'input' ? 3 : 0;
+                return Math.hypot(j.x - coil.x, j.y - coil.y) <= hitThreshold + extra;
+            });
+            const armHit =
+                jointHit ||
+                pantographState.arms.some(
+                    (arm) => pointToSegmentDistance(coil, arm.from, arm.to) <= hitThreshold
+                );
 
-            if (
-                Math.hypot(pantographState.input.x - coil.x, pantographState.input.y - coil.y) <=
-                    hitThreshold + 3 ||
-                Math.hypot(pantographState.output.x - coil.x, pantographState.output.y - coil.y) <=
-                    hitThreshold
-            ) {
-                hit = true;
+            if (armHit) {
+                return this._registerImpact(coil.x, coil.y, 'coil', 'Mainspring Coil');
             }
+        }
 
-            if (!hit) {
-                for (const arm of pantographState.arms) {
-                    if (pointToSegmentDistance(coil, arm.from, arm.to) <= hitThreshold) {
-                        hit = true;
-                        break;
-                    }
-                }
+        for (const obs of this.obstacles) {
+            if (!obs.isDangerous) {
+                continue;
             }
-
-            if (hit) {
-                this.collisionCooldown = HAZARD_CONFIG.collisionCooldownSeconds;
-                this.recoveryStunRemaining = HAZARD_CONFIG.recoveryStunSeconds;
-                this.shakeRemaining = HAZARD_CONFIG.screenShakeDuration;
-                this.hazardHits++;
-                this.scorePenalty += HAZARD_CONFIG.scorePenaltyPerHit;
-                this.accuracyPenalty += HAZARD_CONFIG.accuracyPenaltyPerHit;
-                this._spawnImpactSparks(coil.x, coil.y, 16);
-                return { hit: true, x: coil.x, y: coil.y };
+            const impactPt = this._testObstacleCollision(obs, movableJoints, pantographState.arms, armRadiusPad);
+            if (impactPt) {
+                return this._registerImpact(impactPt.x, impactPt.y, obs.type, obs.label ?? 'Clockwork Hazard');
             }
         }
 
         return null;
+    }
+
+    _registerImpact(x, y, sourceType, sourceLabel) {
+        this.collisionCooldown = HAZARD_CONFIG.collisionCooldownSeconds;
+        this.recoveryStunRemaining = HAZARD_CONFIG.recoveryStunSeconds;
+        this.shakeRemaining = HAZARD_CONFIG.screenShakeDuration;
+        this.hazardHits++;
+        this.scorePenalty += HAZARD_CONFIG.scorePenaltyPerHit;
+        this.accuracyPenalty += HAZARD_CONFIG.accuracyPenaltyPerHit;
+        this.lastImpact = { x, y, sourceType, sourceLabel };
+        this._spawnImpactSparks(x, y, 16);
+        return { hit: true, x, y, sourceType, sourceLabel };
+    }
+
+    _testObstacleCollision(obs, joints, arms, armPad) {
+        if (obs.type === ObstacleType.GEAR_BARRIER) {
+            for (const j of joints) {
+                if (this._isPointInGearBarrier(obs, j, armPad)) {
+                    return { x: j.x, y: j.y };
+                }
+            }
+            for (const arm of arms) {
+                for (let step = 0; step <= 6; step++) {
+                    const t = step / 6;
+                    const sample = {
+                        x: arm.from.x + (arm.to.x - arm.from.x) * t,
+                        y: arm.from.y + (arm.to.y - arm.from.y) * t,
+                    };
+                    if (this._isPointInGearBarrier(obs, sample, armPad)) {
+                        return sample;
+                    }
+                }
+            }
+            return null;
+        }
+
+        if (obs.type === ObstacleType.SLIDING_BLOCK) {
+            const minX = obs.x - obs.width * 0.5;
+            const maxX = obs.x + obs.width * 0.5;
+            const minY = obs.y - obs.height * 0.5;
+            const maxY = obs.y + obs.height * 0.5;
+            for (const j of joints) {
+                if (j.x >= minX - armPad && j.x <= maxX + armPad && j.y >= minY - armPad && j.y <= maxY + armPad) {
+                    return { x: obs.x, y: obs.y };
+                }
+            }
+            for (const arm of arms) {
+                if (segmentIntersectsAABB(arm.from, arm.to, minX, maxX, minY, maxY, armPad)) {
+                    return { x: obs.x, y: obs.y };
+                }
+            }
+            return null;
+        }
+
+        if (obs.type === ObstacleType.PENDULUM_HAMMER) {
+            const headPt = { x: obs.headX, y: obs.headY };
+            const headThreshold = obs.headRadius + armPad;
+            const shaftThreshold = 5 + armPad;
+            for (const j of joints) {
+                if (
+                    Math.hypot(j.x - headPt.x, j.y - headPt.y) <= headThreshold ||
+                    pointToSegmentDistance(j, obs.pivot, headPt) <= shaftThreshold
+                ) {
+                    return headPt;
+                }
+            }
+            for (const arm of arms) {
+                if (
+                    pointToSegmentDistance(headPt, arm.from, arm.to) <= headThreshold ||
+                    segmentToSegmentDistance(arm.from, arm.to, obs.pivot, headPt) <= shaftThreshold
+                ) {
+                    return headPt;
+                }
+            }
+            return null;
+        }
+
+        // CLOCKWORK_ARM
+        const tipPt = { x: obs.tipX, y: obs.tipY };
+        const tailPt = { x: obs.tailX, y: obs.tailY };
+        const armThreshold = (obs.armRadius ?? 8) + armPad;
+        const tipThreshold = (obs.tipRadius ?? 11) + armPad;
+
+        for (const j of joints) {
+            if (
+                Math.hypot(j.x - tipPt.x, j.y - tipPt.y) <= tipThreshold ||
+                pointToSegmentDistance(j, tailPt, tipPt) <= armThreshold
+            ) {
+                return { x: j.x, y: j.y };
+            }
+        }
+        for (const arm of arms) {
+            if (
+                pointToSegmentDistance(tipPt, arm.from, arm.to) <= tipThreshold ||
+                segmentToSegmentDistance(arm.from, arm.to, tailPt, tipPt) <= armThreshold
+            ) {
+                return tipPt;
+            }
+        }
+        return null;
+    }
+
+    _isPointInGearBarrier(obs, pt, pad) {
+        const dx = pt.x - obs.x;
+        const dy = pt.y - obs.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist <= obs.hubRadius + pad) {
+            return true;
+        }
+        const outerLimit = obs.outerRadius + obs.toothDepth + pad;
+        const innerLimit = Math.max(0, obs.innerRimRadius - pad);
+        if (dist < innerLimit || dist > outerLimit) {
+            return false;
+        }
+
+        const theta = Math.atan2(dy, dx);
+        const anglePad = dist > 1 ? Math.min(0.28, pad / dist) : 0.28;
+        const limitAngle = obs.sectorHalfAngle + anglePad;
+
+        return (
+            wrapAngleDiff(theta, obs.angle) <= limitAngle ||
+            wrapAngleDiff(theta, obs.angle + Math.PI) <= limitAngle
+        );
     }
 
     /**
@@ -416,15 +977,19 @@ export class HazardSystem {
     getRenderState() {
         return {
             enabled: this.enabled,
+            levelNumber: this.levelNumber,
+            challengeIndex: this.challengeIndex,
             inStartupGrace: this.elapsedTime < HAZARD_CONFIG.startupGraceSeconds,
             water: this.water,
             coils: this.coils,
+            obstacles: this.obstacles,
             sparks: this.sparks,
             collisionCooldown: this.collisionCooldown,
             recoveryStunRemaining: this.recoveryStunRemaining,
             hazardHits: this.hazardHits,
-            maxHazardHits: HAZARD_CONFIG.maxHazardHits,
+            maxHazardHits: this.maxHazardHits,
             blockedLeverFlash: this.blockedLeverFlash,
+            lastImpact: this.lastImpact,
             shakeOffset: this.getScreenShakeOffset(),
         };
     }

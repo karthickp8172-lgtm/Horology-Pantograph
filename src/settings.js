@@ -209,6 +209,14 @@ export class SoundFeedback {
     }
 
     /**
+     * Plays a mechanical escapement warning pulse before a Level 3 clockwork obstacle engages.
+     * @param {{ muted: boolean, sfxVolume: number }} options
+     */
+    playObstacleWarning({ muted, sfxVolume }) {
+        this._playTone({ muted, sfxVolume, type: 'triangle', freqStart: 520, freqEnd: 690, duration: 0.14, gainPeak: 0.07 });
+    }
+
+    /**
      * Plays a mechanical impact clank when a coil hits the pantograph.
      * @param {{ muted: boolean, sfxVolume: number }} options
      */

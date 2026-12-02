@@ -6,7 +6,13 @@ import {
     LEVELS_REGISTRY,
     PANTOGRAPH_CONFIG,
 } from './config.js';
-import { CoilState, HazardSystem, WaterPhase } from './hazards.js';
+import {
+    CoilState,
+    HazardSystem,
+    ObstacleState,
+    ObstacleType,
+    WaterPhase,
+} from './hazards.js';
 import { InputManager } from './input.js';
 import { MenuController, MenuScreen } from './menu.js';
 import { PantographEngine } from './pantograph.js';
@@ -214,7 +220,7 @@ export class Game {
 
         this.pantograph.setNodeCount(levelCfg.nodeCount);
         this.tracing.loadBlueprint(this.currentChallengeIndex, this.currentLevelNumber);
-        this.hazards.reset(hasHazards, this.currentLevelNumber);
+        this.hazards.reset(hasHazards, this.currentLevelNumber, this.currentChallengeIndex);
         this.survivalTimeLimit = levelCfg.survivalTimeSeconds?.[this.currentChallengeIndex] ?? null;
 
         this.session.elapsedSeconds = 0;
@@ -503,18 +509,29 @@ export class Game {
                         sfxVolume: this.settings.get().sfxVolume,
                     });
                 }
+                if (hazardEvents.obstacleWarned) {
+                    this.soundFeedback.playObstacleWarning({
+                        muted: this.session.muted,
+                        sfxVolume: this.settings.get().sfxVolume,
+                    });
+                }
                 if (hazardEvents.collision?.hit) {
                     this.tracing.setDrawingActive(false);
                     this.tracing.applyAccuracyPenalty(HAZARD_CONFIG.accuracyPenaltyPerHit);
+                    this.session.score = Math.max(
+                        0,
+                        this.session.score - HAZARD_CONFIG.scorePenaltyPerHit
+                    );
                     this.soundFeedback.playCollision({
                         muted: this.session.muted,
                         sfxVolume: this.settings.get().sfxVolume,
                     });
                     this._syncTracingUI();
 
-                    if (this.hazards.hazardHits >= HAZARD_CONFIG.maxHazardHits) {
+                    if (this.hazards.hazardHits >= this.hazards.maxHazardHits) {
+                        const hitSource = hazardEvents.collision.sourceLabel ?? 'hazard';
                         this.session.failureReasonOverride =
-                            `Pantograph linkage damaged after ${this.hazards.hazardHits} mainspring coil impacts.`;
+                            `Pantograph linkage damaged by ${hitSource} after ${this.hazards.hazardHits} impacts.`;
                         this._failBlueprint();
                         return;
                     }
@@ -936,6 +953,10 @@ export class Game {
             hazardCoilPill,
             hazardCoilWarning,
             hazardHitsValue,
+            hazardObstaclePill,
+            hazardObstacleWarning,
+            hazardRecoveryPill,
+            hazardRecoveryStatus,
         } = this.hud;
 
         const showHazards = this.hazards.enabled && this.state.is(GameState.PLAYING);
@@ -963,6 +984,7 @@ export class Game {
         const hasSlipping = this.hazards.coils.some((c) => c.isDangerous);
         const hasWarning = this.hazards.coils.some((c) => c.state === CoilState.WARNING);
         const stunned = this.hazards.recoveryStunRemaining > 0;
+        const cooldown = this.hazards.collisionCooldown > 0;
 
         if (hazardCoilPill) {
             if (stunned || hasSlipping) hazardCoilPill.dataset.alert = 'danger';
@@ -970,8 +992,7 @@ export class Game {
             else hazardCoilPill.dataset.alert = '';
         }
         if (hazardCoilWarning) {
-            if (stunned) hazardCoilWarning.textContent = 'RECOVERING!';
-            else if (hasSlipping) hazardCoilWarning.textContent = 'COIL SLIP!';
+            if (hasSlipping) hazardCoilWarning.textContent = 'COIL SLIP!';
             else if (hasWarning) hazardCoilWarning.textContent = 'COIL WARNING!';
             else if (this.hazards.elapsedTime < HAZARD_CONFIG.startupGraceSeconds) {
                 hazardCoilWarning.textContent = 'Safe Prep';
@@ -980,7 +1001,60 @@ export class Game {
             }
         }
         if (hazardHitsValue) {
-            hazardHitsValue.textContent = `Hits: ${this.hazards.hazardHits}/${HAZARD_CONFIG.maxHazardHits}`;
+            hazardHitsValue.textContent = `Hits: ${this.hazards.hazardHits}/${this.hazards.maxHazardHits}`;
+        }
+
+        const obstacles = this.hazards.obstacles ?? [];
+        if (hazardObstaclePill) {
+            hazardObstaclePill.hidden = obstacles.length === 0;
+            if (obstacles.length > 0) {
+                const warningObs = obstacles.find((o) => o.state === ObstacleState.WARNING);
+                const activeObs = obstacles.find((o) => o.isDangerous);
+                const warnNames = {
+                    [ObstacleType.GEAR_BARRIER]: 'GEAR WARN!',
+                    [ObstacleType.SLIDING_BLOCK]: 'BLOCK WARN!',
+                    [ObstacleType.PENDULUM_HAMMER]: 'HAMMER WARN!',
+                    [ObstacleType.CLOCKWORK_ARM]: 'ARM WARN!',
+                };
+
+                if (activeObs) {
+                    hazardObstaclePill.dataset.alert = 'danger';
+                    if (hazardObstacleWarning) {
+                        hazardObstacleWarning.textContent = `${activeObs.label.toUpperCase()}!`;
+                    }
+                } else if (warningObs) {
+                    hazardObstaclePill.dataset.alert = 'warn';
+                    if (hazardObstacleWarning) {
+                        hazardObstacleWarning.textContent =
+                            warnNames[warningObs.type] ?? 'HAZARD WARN!';
+                    }
+                } else {
+                    hazardObstaclePill.dataset.alert = '';
+                    if (hazardObstacleWarning) {
+                        hazardObstacleWarning.textContent =
+                            this.hazards.elapsedTime < HAZARD_CONFIG.startupGraceSeconds
+                                ? 'Safe Prep'
+                                : 'Clear';
+                    }
+                }
+            }
+        }
+
+        if (hazardRecoveryPill) {
+            if (stunned) hazardRecoveryPill.dataset.alert = 'danger';
+            else if (cooldown) hazardRecoveryPill.dataset.alert = 'warn';
+            else hazardRecoveryPill.dataset.alert = '';
+        }
+        if (hazardRecoveryStatus) {
+            if (stunned) {
+                hazardRecoveryStatus.textContent =
+                    `STUNNED ${this.hazards.recoveryStunRemaining.toFixed(1)}s`;
+            } else if (cooldown) {
+                hazardRecoveryStatus.textContent =
+                    `RECOVERING ${this.hazards.collisionCooldown.toFixed(1)}s`;
+            } else {
+                hazardRecoveryStatus.textContent = 'Intact';
+            }
         }
     }
 

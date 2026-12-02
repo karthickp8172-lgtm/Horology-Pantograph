@@ -62,6 +62,12 @@
 - **Coilworks Labyrinth Environment (`src/renderer.js`)**: Large interlocking brass gear assemblies, mechanical bridges, vertical clockwork columns, industrial pipes, reciprocating background pistons, atmospheric lighting, and warm dust motes.
 - **Three Playable Level 3 Challenges (`src/blueprint.js`)**: *The Gear Bridge*, *The Mechanical Compass*, and *The Coilworks Emblem*, utilizing `HazardSystem` with faster predictable coil speeds and tuned water timing (`src/hazards.js`), full `localStorage` persistence, and Level 3 completion summary.
 
+## Phase 10 — Level 3: Moving Clockwork Hazards
+
+- **Four Moving Clockwork Obstacles (`src/hazards.js`, `src/config.js`)**: *Rotating Gear Barrier*, *Sliding Brass Block*, *Pendulum Hammer*, and *Rotating Clockwork Arm*, each with fixed movement boundaries, chamber structure bounds clamping, predictable delta-time cycles, and distinct arrangements across all three Level 3 challenges.
+- **Geometric Collision & Gameplay Effects (`src/hazards.js`, `src/game.js`)**: Closed-form segment-to-segment, AABB, and angular gear-sector intersection tests against all movable pantograph joints and arms, enforced collision cooldowns (`2.2s`), temporary recovery stun (`0.85s`), tracing interruption, accuracy/score penalties, spark particles, and screen shake.
+- **Visual & Optional Audio Warnings + HUD (`src/renderer.js`, `src/settings.js`, `index.html`)**: Flashing amber caution beacons and warning outlines before every sweep, optional Web Audio mechanical warning tones, and dedicated Level 3 obstacle warning & recovery status telemetry pills in the HUD while keeping Level 1 and Level 2 unchanged.
+
 ## Project Structure
 
 ```text

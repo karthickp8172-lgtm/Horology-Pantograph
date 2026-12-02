@@ -141,7 +141,7 @@ body {
     text-overflow: ellipsis;
 }
 
-/* Level 2 Hazard HUD Strip */
+/* Level 2 & 3 Hazard HUD Strip */
 .hazard-hud {
     position: absolute;
     top: 5.55rem;
@@ -153,9 +153,13 @@ body {
     justify-content: center;
     flex-wrap: wrap;
     gap: 0.4rem;
-    max-width: min(94%, 760px);
+    max-width: min(96%, 980px);
     pointer-events: none;
     transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+.hazard-pill[hidden] {
+    display: none;
 }
 
 .hazard-hud.is-hidden {

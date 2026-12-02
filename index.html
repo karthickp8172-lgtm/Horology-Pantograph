@@ -74,7 +74,7 @@
                 <span class="objective-text" id="hud-objective-text">Trace the miniature blueprint onto the target dial (≥ 80% accuracy).</span>
             </div>
 
-            <!-- Level 2 Hazard Telemetry Strip (hidden in Level 1) -->
+            <!-- Level 2 & 3 Hazard Telemetry Strip (hidden in Level 1) -->
             <div class="hazard-hud is-hidden" id="hazard-hud" aria-label="Chamber Hazards Status" aria-live="polite">
                 <div class="hazard-pill" id="hazard-water-pill" data-phase="SAFE">
                     <span class="hazard-key">Water</span>
@@ -93,6 +93,14 @@
                     <span class="hazard-key">Coils</span>
                     <span class="hazard-val" id="hazard-coil-warning">Clear</span>
                     <span class="hazard-sub hud-mono" id="hazard-hits-value">Hits: 0/4</span>
+                </div>
+                <div class="hazard-pill" id="hazard-obstacle-pill" hidden>
+                    <span class="hazard-key">Obstacles</span>
+                    <span class="hazard-val" id="hazard-obstacle-warning">Clear</span>
+                </div>
+                <div class="hazard-pill" id="hazard-recovery-pill">
+                    <span class="hazard-key">Status</span>
+                    <span class="hazard-val" id="hazard-recovery-status">Intact</span>
                 </div>
             </div>
 
