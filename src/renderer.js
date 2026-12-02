@@ -461,6 +461,26 @@ export class Renderer {
             else ctx.lineTo(x, waterY + wave);
         }
         ctx.stroke();
+
+        // Concentric surface water ripples
+        for (const r of hazards.waterRipples ?? []) {
+            const alpha = Math.max(0, r.life / Math.max(0.01, r.maxLife));
+            ctx.strokeStyle = `rgba(175, 240, 255, ${(alpha * 0.65).toFixed(3)})`;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.ellipse(r.x, r.y, r.radius, r.radius * 0.28, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        // Animated water splash droplets
+        for (const d of hazards.splashes ?? []) {
+            const alpha = Math.max(0, d.life / Math.max(0.01, d.maxLife));
+            ctx.fillStyle = `rgba(165, 238, 255, ${(alpha * 0.9).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(d.x, d.y, d.size * alpha + 0.6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
         ctx.restore();
     }
 
@@ -1109,39 +1129,42 @@ export class Renderer {
             ctx.restore();
         }
 
-        // Flooded lower water basin (visual observatory channel only in Phase 13)
-        const basinY = 556;
-        const basinGrad = ctx.createLinearGradient(0, basinY, 0, 720);
-        basinGrad.addColorStop(0, 'rgba(36, 118, 146, 0.36)');
-        basinGrad.addColorStop(0.5, 'rgba(18, 66, 88, 0.62)');
-        basinGrad.addColorStop(1, 'rgba(8, 28, 42, 0.88)');
-        ctx.fillStyle = basinGrad;
-        ctx.fillRect(108, basinY, this.logicalWidth - 216, 720 - basinY);
+        // Flooded lower water basin (static preview only when active hazards are off)
+        if (!viewState.hazards?.enabled) {
+            const basinY = 556;
+            const basinGrad = ctx.createLinearGradient(0, basinY, 0, 720);
+            basinGrad.addColorStop(0, 'rgba(36, 118, 146, 0.36)');
+            basinGrad.addColorStop(0.5, 'rgba(18, 66, 88, 0.62)');
+            basinGrad.addColorStop(1, 'rgba(8, 28, 42, 0.88)');
+            ctx.fillStyle = basinGrad;
+            ctx.fillRect(108, basinY, this.logicalWidth - 216, 720 - basinY);
 
-        ctx.strokeStyle = 'rgba(155, 232, 248, 0.45)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        for (let x = 108; x <= this.logicalWidth - 108; x += 18) {
-            const wy = basinY + Math.sin(x * 0.04 + viewState.ambientTime * 2.1) * 2.5;
-            if (x === 108) ctx.moveTo(x, wy);
-            else ctx.lineTo(x, wy);
-        }
-        ctx.stroke();
+            ctx.strokeStyle = 'rgba(155, 232, 248, 0.45)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let x = 108; x <= this.logicalWidth - 108; x += 18) {
+                const wy = basinY + Math.sin(x * 0.04 + viewState.ambientTime * 2.1) * 2.5;
+                if (x === 108) ctx.moveTo(x, wy);
+                else ctx.lineTo(x, wy);
+            }
+            ctx.stroke();
 
-        // Chamber pillars & side observation walkways (without active levers in Phase 13)
-        for (const px of [72, 1172]) {
-            const pGrad = ctx.createLinearGradient(px, 0, px + 36, 0);
-            pGrad.addColorStop(0, '#23323e');
-            pGrad.addColorStop(0.5, '#7e6338');
-            pGrad.addColorStop(1, '#1a232b');
-            ctx.fillStyle = pGrad;
-            ctx.fillRect(px, 60, 36, 565);
-            ctx.strokeStyle = 'rgba(155, 232, 248, 0.25)';
-            ctx.strokeRect(px, 60, 36, 565);
+            for (const px of [72, 1172]) {
+                const pGrad = ctx.createLinearGradient(px, 0, px + 36, 0);
+                pGrad.addColorStop(0, '#23323e');
+                pGrad.addColorStop(0.5, '#7e6338');
+                pGrad.addColorStop(1, '#1a232b');
+                ctx.fillStyle = pGrad;
+                ctx.fillRect(px, 60, 36, 565);
+                ctx.strokeStyle = 'rgba(155, 232, 248, 0.25)';
+                ctx.strokeRect(px, 60, 36, 565);
+            }
+        } else {
+            this._drawChamberStructures(ctx, viewState.ambientTime, viewState.hazards);
         }
 
         ctx.restore();
-        this._drawChamberAtmosphere(ctx, viewState.ambientTime, null);
+        this._drawChamberAtmosphere(ctx, viewState.ambientTime, viewState.hazards);
         this._drawDustMotes(ctx, viewState.ambientTime);
         this._drawVignette(ctx);
     }
@@ -1418,6 +1441,7 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(centerX, centerY, movementRadius - 8, 0, Math.PI * 2);
         ctx.stroke();
+
         ctx.restore();
     }
 
@@ -1684,6 +1708,7 @@ export class Renderer {
         ctx.roundRect(centerX - 24, centerY - 14, 48, 28, 14);
         ctx.fill();
         ctx.stroke();
+
         ctx.restore();
     }
 
@@ -2263,6 +2288,17 @@ export class Renderer {
 
         // 5. Miniature input point & enlarged output point
         this._drawPantographInputHandle(ctx, input, pantograph.isHovered, pantograph.isDragging, ambientTime);
+        if (hazards?.enabled && hazards.water?.inputSubmerged) {
+            const pulse = 0.5 + 0.5 * Math.sin(ambientTime * 14);
+            ctx.save();
+            ctx.strokeStyle = `rgba(122, 219, 240, ${(0.55 + pulse * 0.4).toFixed(3)})`;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(input.x, input.y, 24 + pulse * 4, 0, Math.PI * 2);
+            ctx.stroke();
+            this._drawCanvasTag(ctx, input.x, input.y - 32, 'SUBMERGED — LIFT UP');
+            ctx.restore();
+        }
         this._drawPantographOutputNib(
             ctx,
             output,

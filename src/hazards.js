@@ -169,6 +169,7 @@ export class HazardSystem {
             levelPercent: 0,
             waterY: HAZARD_CONFIG.waterCycle.lowWaterY,
             leversSubmerged: false,
+            inputSubmerged: false,
             countdownSeconds: 6.0,
             countdownLabel: 'Rise in 6.0s',
         };
@@ -179,8 +180,14 @@ export class HazardSystem {
         /** @type {Array<object>} */
         this.obstacles = [];
 
-        /** @type {Array<{ x: number, y: number, vx: number, vy: number, life: number, maxLife: number }>} */
+        /** @type {Array<{ x: number, y: number, vx: number, vy: number, life: number, maxLife: number, size: number }>} */
         this.sparks = [];
+
+        /** @type {Array<{ x: number, y: number, vx: number, vy: number, life: number, maxLife: number, size: number }>} */
+        this.splashes = [];
+
+        /** @type {Array<{ x: number, y: number, radius: number, maxRadius: number, life: number, maxLife: number }>} */
+        this.waterRipples = [];
 
         this.collisionCooldown = 0;
         this.recoveryStunRemaining = 0;
@@ -206,19 +213,38 @@ export class HazardSystem {
         this.levelNumber = levelNumber;
         this.challengeIndex = challengeIndex;
         this._waterProfile =
-            levelNumber === 3 ? HAZARD_CONFIG.level3WaterCycle : HAZARD_CONFIG.waterCycle;
+            levelNumber === 4
+                ? HAZARD_CONFIG.level4WaterCycle
+                : levelNumber === 3
+                    ? HAZARD_CONFIG.level3WaterCycle
+                    : HAZARD_CONFIG.waterCycle;
         const coilConfigs =
-            levelNumber === 3 ? HAZARD_CONFIG.level3Coils : HAZARD_CONFIG.coils;
+            levelNumber === 4
+                ? HAZARD_CONFIG.level4Coils.slice(
+                      0,
+                      Math.min(HAZARD_CONFIG.level4Coils.length, challengeIndex + 2)
+                  )
+                : levelNumber === 3
+                    ? HAZARD_CONFIG.level3Coils
+                    : HAZARD_CONFIG.coils;
         const isFinale = levelNumber === 3 && challengeIndex === 3;
-        this.maxHazardHits = isFinale
-            ? (HAZARD_CONFIG.level3FinaleMaxHazardHits ?? 6)
-            : levelNumber === 3
-                ? HAZARD_CONFIG.level3MaxHazardHits
-                : HAZARD_CONFIG.maxHazardHits;
+        this.maxHazardHits =
+            levelNumber === 4
+                ? (HAZARD_CONFIG.level4MaxHazardHits ?? 6)
+                : isFinale
+                    ? (HAZARD_CONFIG.level3FinaleMaxHazardHits ?? 6)
+                    : levelNumber === 3
+                        ? HAZARD_CONFIG.level3MaxHazardHits
+                        : HAZARD_CONFIG.maxHazardHits;
 
         this.elapsedTime = 0;
         this.obstacleElapsedTime = 0;
-        this.hazardTimeScale = isFinale ? 0.88 : 1.0;
+        this.hazardTimeScale =
+            levelNumber === 4
+                ? ([0.88, 1.0, 1.12][challengeIndex] ?? 1.0)
+                : isFinale
+                    ? 0.88
+                    : 1.0;
         this.waterCycleTime = 0;
         this.collisionCooldown = 0;
         this.recoveryStunRemaining = 0;
@@ -229,6 +255,8 @@ export class HazardSystem {
         this.blockedLeverFlash = 0;
         this.lastImpact = null;
         this.sparks = [];
+        this.splashes = [];
+        this.waterRipples = [];
 
         const riseStart =
             this._waterProfile.safeDuration + this._waterProfile.warningDuration;
@@ -238,6 +266,7 @@ export class HazardSystem {
             levelPercent: 0,
             waterY: this._waterProfile.lowWaterY,
             leversSubmerged: false,
+            inputSubmerged: false,
             countdownSeconds: riseStart,
             countdownLabel: `Rise in ${riseStart.toFixed(1)}s`,
         };
@@ -259,9 +288,14 @@ export class HazardSystem {
             warningPulse: 0,
         }));
 
-        const arrangementList = HAZARD_CONFIG.level3Obstacles ?? [];
+        const arrangementList =
+            levelNumber === 4
+                ? (HAZARD_CONFIG.level4Obstacles ?? [])
+                : levelNumber === 3
+                    ? (HAZARD_CONFIG.level3Obstacles ?? [])
+                    : [];
         const obstacleConfigs =
-            levelNumber === 3
+            levelNumber >= 3
                 ? (arrangementList[challengeIndex] ?? arrangementList[0] ?? [])
                 : [];
         this.obstacles = obstacleConfigs.map((cfg) => this._createObstacleInstance(cfg));
@@ -392,6 +426,7 @@ export class HazardSystem {
     update(dt, pantographState) {
         const events = {
             waterWarned: false,
+            waterSplashed: false,
             coilWarned: false,
             obstacleWarned: false,
             warnedObstacleType: null,
@@ -411,7 +446,31 @@ export class HazardSystem {
         this.blockedLeverFlash = Math.max(0, this.blockedLeverFlash - dt);
 
         this._updateSparks(dt);
+        this._updateSplashes(dt);
+
+        const prevInputSub = this.water.inputSubmerged;
+        const prevLeversSub = this.water.leversSubmerged;
         events.waterWarned = this._updateWaterCycle(dt);
+
+        const inputSubmergedNow = Boolean(
+            pantographState &&
+                this.levelNumber >= 4 &&
+                pantographState.input.y >= this.water.waterY - 4 &&
+                this.water.levelRatio > 0.18
+        );
+        this.water.inputSubmerged = inputSubmergedNow;
+
+        if (!prevLeversSub && this.water.leversSubmerged) {
+            events.waterSplashed = true;
+            for (const lv of HAZARD_CONFIG.levers) {
+                this._spawnWaterSplash(lv.x, this.water.waterY, 5);
+            }
+        }
+        if (!prevInputSub && inputSubmergedNow && pantographState) {
+            events.waterSplashed = true;
+            this._spawnWaterSplash(pantographState.input.x, this.water.waterY, 10);
+        }
+
         events.coilWarned = this._updateCoils(scaledDt);
 
         const obsWarning = this._updateObstacles(scaledDt);
@@ -490,12 +549,14 @@ export class HazardSystem {
         }
 
         const waterY = cfg.lowWaterY + (cfg.highWaterY - cfg.lowWaterY) * levelRatio;
+        const prevInputSub = this.water.inputSubmerged;
         this.water = {
             phase,
             levelRatio,
             levelPercent: Math.round(levelRatio * 100),
             waterY,
             leversSubmerged: waterY <= cfg.leverSubmergeY,
+            inputSubmerged: prevInputSub,
             countdownSeconds,
             countdownLabel,
         };
@@ -958,6 +1019,55 @@ export class HazardSystem {
         }
     }
 
+    _spawnWaterSplash(x, y, count = 8) {
+        this.waterRipples.push({
+            x,
+            y,
+            radius: 4,
+            maxRadius: 28 + count * 1.6,
+            life: 0.65,
+            maxLife: 0.65,
+        });
+        for (let i = 0; i < count; i++) {
+            const spread = ((i / Math.max(1, count - 1)) - 0.5) * Math.PI * 0.78;
+            const speed = 55 + (i % 4) * 28;
+            this.splashes.push({
+                x: x + (i % 3 - 1) * 4,
+                y: y - 2,
+                vx: Math.sin(spread) * speed,
+                vy: -Math.cos(spread) * speed - 24,
+                life: 0.52,
+                maxLife: 0.52,
+                size: 2.2 + (i % 3) * 0.9,
+            });
+        }
+    }
+
+    _updateSplashes(dt) {
+        for (let i = this.splashes.length - 1; i >= 0; i--) {
+            const d = this.splashes[i];
+            d.life -= dt;
+            if (d.life <= 0) {
+                this.splashes.splice(i, 1);
+                continue;
+            }
+            d.x += d.vx * dt;
+            d.y += d.vy * dt;
+            d.vy += 260 * dt;
+        }
+
+        for (let i = this.waterRipples.length - 1; i >= 0; i--) {
+            const r = this.waterRipples[i];
+            r.life -= dt;
+            if (r.life <= 0) {
+                this.waterRipples.splice(i, 1);
+                continue;
+            }
+            const t = 1 - r.life / r.maxLife;
+            r.radius = 4 + (r.maxRadius - 4) * t;
+        }
+    }
+
     /**
      * Checks if pointer clicked one of the lower chamber control levers.
      * @param {number} x
@@ -972,6 +1082,7 @@ export class HazardSystem {
             if (Math.hypot(x - lever.x, y - (lever.y - 16)) <= 24) {
                 if (this.water.leversSubmerged) {
                     this.blockedLeverFlash = 0.65;
+                    this._spawnWaterSplash(lever.x, this.water.waterY, 6);
                     return { lever, blocked: true };
                 }
                 return { lever, blocked: false };
@@ -1006,6 +1117,8 @@ export class HazardSystem {
             coils: this.coils,
             obstacles: this.obstacles,
             sparks: this.sparks,
+            splashes: this.splashes,
+            waterRipples: this.waterRipples,
             collisionCooldown: this.collisionCooldown,
             recoveryStunRemaining: this.recoveryStunRemaining,
             hazardHits: this.hazardHits,
