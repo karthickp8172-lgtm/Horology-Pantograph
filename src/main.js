@@ -22,6 +22,9 @@ function bootstrap() {
             levelName: document.getElementById('hud-level-name'),
             timer: document.getElementById('hud-timer'),
             score: document.getElementById('hud-score'),
+            scaleValue: document.getElementById('hud-scale-value'),
+            scaleDownBtn: /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-scale-down')),
+            scaleUpBtn: /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-scale-up')),
             progressLabel: document.getElementById('hud-progress-label'),
             progressFill: document.getElementById('hud-progress-fill'),
             progressBar: document.getElementById('hud-progress-bar'),
@@ -36,6 +39,7 @@ function bootstrap() {
             primaryActionBtn: /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-primary-action')),
             secondaryActionBtn: /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-secondary-action')),
             stateBadge: document.getElementById('status-state-badge'),
+            pantographReadout: document.getElementById('status-pantograph-readout'),
             pointerReadout: document.getElementById('status-pointer-readout'),
         },
     });

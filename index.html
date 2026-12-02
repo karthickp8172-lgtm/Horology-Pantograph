@@ -30,6 +30,15 @@
                         <span class="hud-value hud-mono" id="hud-score">0000</span>
                     </div>
 
+                    <div class="hud-group hud-scale">
+                        <span class="hud-label">Scale</span>
+                        <div class="hud-scale-controls">
+                            <button type="button" class="hud-mini-btn" id="btn-scale-down" title="Decrease Scale ([ or -)" aria-label="Decrease pantograph scale">-</button>
+                            <span class="hud-value hud-mono" id="hud-scale-value">2.00×</span>
+                            <button type="button" class="hud-mini-btn" id="btn-scale-up" title="Increase Scale (] or +)" aria-label="Increase pantograph scale">+</button>
+                        </div>
+                    </div>
+
                     <div class="hud-group hud-progress">
                         <div class="hud-progress-header">
                             <span class="hud-label">Progress</span>
@@ -211,7 +220,8 @@
                         <button type="button" class="secondary-btn" id="btn-secondary-action" hidden>Return to Menu</button>
                     </div>
                     <p class="overlay-hints" id="overlay-hints">
-                        <span><kbd>Arrows</kbd> Inspect</span>
+                        <span><kbd>Drag</kbd> / <kbd>Arrows</kbd> Move</span>
+                        <span><kbd>[</kbd><kbd>]</kbd> Scale</span>
                         <span><kbd>Esc</kbd> Pause</span>
                         <span><kbd>R</kbd> Restart</span>
                         <span><kbd>M</kbd> Mute</span>
@@ -219,9 +229,10 @@
                 </div>
             </div>
 
-            <!-- Subtle bottom telemetry bar for input readiness verification -->
+            <!-- Subtle bottom telemetry bar for input & pantograph verification -->
             <footer class="stage-footer" aria-hidden="true">
                 <span id="status-state-badge">STATE: LOADING</span>
+                <span id="status-pantograph-readout">Input: — | Output: —</span>
                 <span id="status-pointer-readout">Pointer: —</span>
             </footer>
         </section>

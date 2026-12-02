@@ -95,9 +95,43 @@ export const INPUT_KEYS = Object.freeze({
     DOWN: 'ArrowDown',
     LEFT: 'ArrowLeft',
     RIGHT: 'ArrowRight',
+    ALT_UP: 'KeyW',
+    ALT_DOWN: 'KeyS',
+    ALT_LEFT: 'KeyA',
+    ALT_RIGHT: 'KeyD',
+    SCALE_DOWN: 'BracketLeft',
+    SCALE_UP: 'BracketRight',
+    SCALE_DOWN_ALT: 'Minus',
+    SCALE_UP_ALT: 'Equal',
     RESTART: 'KeyR',
     PAUSE: 'Escape',
     MUTE: 'KeyM',
+});
+
+export const PANTOGRAPH_CONFIG = Object.freeze({
+    defaultNodeCount: 2,
+    supportedNodeCounts: Object.freeze([2, 4, 5, 6]),
+    anchor: Object.freeze({ x: 250, y: 470 }),
+    initialInput: Object.freeze({ x: 425, y: 405 }),
+    primaryArmLengthA: 360,
+    primaryArmLengthB: 360,
+    minScale: 1.5,
+    maxScale: 3.0,
+    defaultScale: 2.0,
+    scaleStep: 0.25,
+    minReachPadding: 42,
+    maxReachPadding: 18,
+    keyboardSpeed: 210,
+    followStiffness: 24,
+    dragHitRadius: 30,
+    trailMaxPoints: 72,
+    trailMinDistance: 3.5,
+    workspaceBounds: Object.freeze({
+        minX: 84,
+        maxX: 1196,
+        minY: 96,
+        maxY: 656,
+    }),
 });
 
 /**

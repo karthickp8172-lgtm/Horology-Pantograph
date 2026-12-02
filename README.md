@@ -19,6 +19,12 @@
   - **Settings**: Functional Music Volume, Sound Effects Volume, and Fullscreen toggle persisted in `localStorage`.
   - **Credits**: Game overview and technology summary.
 
+## Phase 03 — Pantograph Physics Engine
+
+- **Kinematic Linkage Engine (`src/pantograph.js`)**: Pure 2D Scheiner parallelogram pantograph solver decoupled from rendering, keeping fixed primary arm lengths, collinear anchor–input–output alignment, boundary clamping, and extensibility for 4-, 5-, and 6-node topologies.
+- **Controls & Scaling**: Click-and-drag the miniature input handle with mouse/touch or move via Arrow/WASD keys, and adjust scale ratio (`1.50×`–`3.00×`) via HUD buttons or `[`/`]` (`-`/`=`) keys.
+- **Visual Feedback**: Antique brass graduated arms, pivot pins, bolted anchor pedestal, highlighted input stylus, enlarged output tracing nib, and dual drafting trails.
+
 ## Project Structure
 
 ```text
@@ -35,6 +41,7 @@ Horology Pantograph/
 │   ├── input.js
 │   ├── main.js
 │   ├── menu.js
+│   ├── pantograph.js
 │   ├── renderer.js
 │   ├── settings.js
 │   └── state.js

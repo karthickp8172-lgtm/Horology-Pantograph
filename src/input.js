@@ -128,14 +128,18 @@ export class InputManager {
     }
 
     /**
-     * Returns normalized directional intent from arrow keys.
+     * Returns directional intent from arrow keys or WASD.
      * @returns {{ x: number, y: number }}
      */
     getDirectionVector() {
-        const right = this.isKeyDown(INPUT_KEYS.RIGHT) ? 1 : 0;
-        const left = this.isKeyDown(INPUT_KEYS.LEFT) ? 1 : 0;
-        const down = this.isKeyDown(INPUT_KEYS.DOWN) ? 1 : 0;
-        const up = this.isKeyDown(INPUT_KEYS.UP) ? 1 : 0;
+        const right =
+            this.isKeyDown(INPUT_KEYS.RIGHT) || this.isKeyDown(INPUT_KEYS.ALT_RIGHT) ? 1 : 0;
+        const left =
+            this.isKeyDown(INPUT_KEYS.LEFT) || this.isKeyDown(INPUT_KEYS.ALT_LEFT) ? 1 : 0;
+        const down =
+            this.isKeyDown(INPUT_KEYS.DOWN) || this.isKeyDown(INPUT_KEYS.ALT_DOWN) ? 1 : 0;
+        const up =
+            this.isKeyDown(INPUT_KEYS.UP) || this.isKeyDown(INPUT_KEYS.ALT_UP) ? 1 : 0;
 
         return {
             x: right - left,

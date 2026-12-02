@@ -155,6 +155,45 @@ body {
     justify-content: center;
 }
 
+.hud-scale {
+    pointer-events: auto;
+}
+
+.hud-scale-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.hud-mini-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    border: 1px solid var(--panel-border);
+    background: rgba(40, 27, 16, 0.92);
+    color: var(--brass-bright);
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.hud-mini-btn:hover {
+    background: rgba(74, 50, 27, 0.96);
+    border-color: var(--gold-highlight);
+}
+
+.hud-mini-btn:active {
+    transform: translateY(1px);
+}
+
+.hud-mini-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
 .hud-progress-header {
     display: flex;
     align-items: baseline;
@@ -771,17 +810,17 @@ body {
     }
 
     .hud {
-        flex-wrap: nowrap;
-        padding: 0.35rem 0.45rem;
+        flex-wrap: wrap;
+        padding: 0.32rem 0.42rem;
         gap: 0.25rem;
     }
 
     .hud-level {
-        max-width: 28%;
+        max-width: 48%;
     }
 
     .hud-group {
-        padding: 0.18rem 0.38rem;
+        padding: 0.16rem 0.36rem;
         border-radius: 5px;
     }
 
@@ -790,15 +829,26 @@ body {
     }
 
     .hud-value {
-        font-size: 0.64rem;
+        font-size: 0.62rem;
     }
 
     .hud-metrics {
-        gap: 0.22rem;
+        gap: 0.2rem;
+        flex-wrap: wrap;
+    }
+
+    .hud-mini-btn {
+        width: 20px;
+        height: 20px;
+        font-size: 0.74rem;
     }
 
     .hud-progress {
-        min-width: 58px;
+        min-width: 56px;
+    }
+
+    .stage-footer span:nth-child(2) {
+        display: none;
     }
 
     .hud-actions {

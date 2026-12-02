@@ -1,13 +1,14 @@
-import { GAME_CONFIG, INPUT_KEYS } from './config.js';
+import { GAME_CONFIG, INPUT_KEYS, PANTOGRAPH_CONFIG } from './config.js';
 import { InputManager } from './input.js';
 import { MenuController, MenuScreen } from './menu.js';
+import { PantographEngine } from './pantograph.js';
 import { Renderer } from './renderer.js';
 import { SettingsManager, SoundFeedback } from './settings.js';
 import { GameState, StateManager } from './state.js';
 
 /**
  * Coordinates the main animation loop, state transitions, menu navigation,
- * persisted settings, input actions, viewport resizing, and HUD updates.
+ * pantograph physics updates, persisted settings, input actions, and HUD updates.
  */
 export class Game {
     /**
@@ -20,6 +21,9 @@ export class Game {
      *     levelName: HTMLElement | null,
      *     timer: HTMLElement | null,
      *     score: HTMLElement | null,
+     *     scaleValue?: HTMLElement | null,
+     *     scaleDownBtn?: HTMLButtonElement | null,
+     *     scaleUpBtn?: HTMLButtonElement | null,
      *     progressLabel: HTMLElement | null,
      *     progressFill: HTMLElement | null,
      *     progressBar: HTMLElement | null,
@@ -34,6 +38,7 @@ export class Game {
      *     primaryActionBtn: HTMLButtonElement | null,
      *     secondaryActionBtn: HTMLButtonElement | null,
      *     stateBadge: HTMLElement | null,
+     *     pantographReadout?: HTMLElement | null,
      *     pointerReadout: HTMLElement | null,
      *   }
      * }} dependencies
@@ -48,6 +53,7 @@ export class Game {
         this.renderer = new Renderer(canvas);
         this.settings = new SettingsManager(stageElement);
         this.soundFeedback = new SoundFeedback();
+        this.pantograph = new PantographEngine();
 
         this._isRunning = false;
         this._rafId = null;
@@ -147,6 +153,7 @@ export class Game {
         this.session.progressPercent = GAME_CONFIG.initialProgress;
         this.cameraOffset.x = 0;
         this.cameraOffset.y = 0;
+        this.pantograph.reset();
 
         this.state.setState(GameState.PLAYING);
         this._syncOverlayAndHud();
@@ -154,9 +161,28 @@ export class Game {
 
     togglePause() {
         if (this.state.is(GameState.PLAYING)) {
+            this.pantograph.isDragging = false;
+            this.pantograph.isHovered = false;
+            this.canvas.style.cursor = 'default';
             this.state.setState(GameState.PAUSED);
         } else if (this.state.is(GameState.PAUSED)) {
             this.state.setState(GameState.PLAYING);
+        }
+    }
+
+    /**
+     * Adjusts pantograph scale ratio and refreshes HUD readouts.
+     * @param {number} direction -1 or +1
+     */
+    adjustScale(direction) {
+        if (!this.state.is(GameState.PLAYING)) {
+            return;
+        }
+        const prev = this.pantograph.scale;
+        const next = this.pantograph.stepScale(direction);
+        if (next !== prev) {
+            this._playUiTick();
+            this._syncScaleUI();
         }
     }
 
@@ -270,6 +296,7 @@ export class Game {
         } else if (this.state.is(GameState.PLAYING)) {
             this.clockTime += dt;
             this.session.elapsedSeconds += dt;
+            this._updatePantographControls(dt);
             this._updateCameraInspection(dt);
         } else if (this.state.is(GameState.LEVEL_COMPLETE)) {
             this.clockTime += dt * 0.2;
@@ -279,7 +306,7 @@ export class Game {
     }
 
     /**
-     * Renders the pocketwatch interior scene via the Renderer module.
+     * Renders the pocketwatch interior scene and pantograph linkage via Renderer.
      */
     render() {
         this.renderer.render({
@@ -288,18 +315,71 @@ export class Game {
             state: this.state.current,
             cameraOffset: this.cameraOffset,
             pointer: this.input.mouse,
+            pantograph: this.pantograph.getRenderState(),
         });
     }
 
     /**
-     * Subtle frame-independent inspection nudge driven by arrow keys.
+     * Connects mouse dragging, keyboard movement, and scale keys to PantographEngine.
+     * @param {number} dt
+     */
+    _updatePantographControls(dt) {
+        if (
+            this.input.wasKeyPressed(INPUT_KEYS.SCALE_DOWN) ||
+            this.input.wasKeyPressed(INPUT_KEYS.SCALE_DOWN_ALT)
+        ) {
+            this.adjustScale(-1);
+        }
+        if (
+            this.input.wasKeyPressed(INPUT_KEYS.SCALE_UP) ||
+            this.input.wasKeyPressed(INPUT_KEYS.SCALE_UP_ALT)
+        ) {
+            this.adjustScale(1);
+        }
+
+        const mouse = this.input.mouse;
+        const nearHandle = mouse.isInside && this.pantograph.isPointNearControl(mouse.x, mouse.y);
+        this.pantograph.isHovered = nearHandle;
+
+        if (mouse.justPressed && nearHandle) {
+            this.pantograph.isDragging = true;
+            this._playUiTick();
+        }
+
+        if (this.pantograph.isDragging) {
+            if (mouse.isDown) {
+                this.pantograph.setTargetPosition(mouse.x, mouse.y);
+            }
+            if (!mouse.isDown || mouse.justReleased) {
+                this.pantograph.isDragging = false;
+            }
+        } else {
+            const dir = this.input.getDirectionVector();
+            if (dir.x !== 0 || dir.y !== 0) {
+                this.pantograph.nudgeTarget(dir, dt);
+            }
+        }
+
+        this.pantograph.update(dt);
+
+        if (this.pantograph.isDragging) {
+            this.canvas.style.cursor = 'grabbing';
+        } else if (this.pantograph.isHovered) {
+            this.canvas.style.cursor = 'grab';
+        } else {
+            this.canvas.style.cursor = 'crosshair';
+        }
+    }
+
+    /**
+     * Subtle background parallax follow based on pantograph displacement.
      * @param {number} dt
      */
     _updateCameraInspection(dt) {
-        const dir = this.input.getDirectionVector();
-        const maxOffset = 12;
-        const targetX = -dir.x * maxOffset;
-        const targetY = -dir.y * maxOffset;
+        const dx = this.pantograph.input.x - PANTOGRAPH_CONFIG.initialInput.x;
+        const dy = this.pantograph.input.y - PANTOGRAPH_CONFIG.initialInput.y;
+        const targetX = Math.max(-10, Math.min(10, -dx * 0.03));
+        const targetY = Math.max(-10, Math.min(10, -dy * 0.03));
         const smoothing = 1 - Math.exp(-8 * dt);
 
         this.cameraOffset.x += (targetX - this.cameraOffset.x) * smoothing;
@@ -378,6 +458,30 @@ export class Game {
             },
             { signal }
         );
+
+        this.hud.scaleDownBtn?.addEventListener(
+            'click',
+            () => this.adjustScale(-1),
+            { signal }
+        );
+        this.hud.scaleUpBtn?.addEventListener(
+            'click',
+            () => this.adjustScale(1),
+            { signal }
+        );
+    }
+
+    _syncScaleUI() {
+        const scale = this.pantograph.scale;
+        if (this.hud.scaleValue) {
+            this.hud.scaleValue.textContent = `${scale.toFixed(2)}×`;
+        }
+        if (this.hud.scaleDownBtn) {
+            this.hud.scaleDownBtn.disabled = scale <= PANTOGRAPH_CONFIG.minScale + 1e-4;
+        }
+        if (this.hud.scaleUpBtn) {
+            this.hud.scaleUpBtn.disabled = scale >= PANTOGRAPH_CONFIG.maxScale - 1e-4;
+        }
     }
 
     _syncMuteUI() {
@@ -392,6 +496,7 @@ export class Game {
 
     _syncOverlayAndHud() {
         this._syncMuteUI();
+        this._syncScaleUI();
         this._updateLiveTelemetry();
 
         const {
@@ -511,6 +616,15 @@ export class Game {
     _updateLiveTelemetry() {
         if (this.hud.timer) {
             this.hud.timer.textContent = formatTimer(this.session.elapsedSeconds);
+        }
+        if (this.hud.pantographReadout) {
+            if (this.state.isAny(GameState.MENU, GameState.LOADING)) {
+                this.hud.pantographReadout.textContent = 'Pantograph: Standby';
+            } else {
+                const { input, output, scale } = this.pantograph;
+                this.hud.pantographReadout.textContent =
+                    `In (${Math.round(input.x)}, ${Math.round(input.y)}) → Out (${Math.round(output.x)}, ${Math.round(output.y)}) · ${scale.toFixed(2)}×`;
+            }
         }
         if (this.hud.pointerReadout) {
             const { x, y, isDown, isInside } = this.input.mouse;

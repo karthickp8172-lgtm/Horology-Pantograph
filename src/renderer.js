@@ -162,6 +162,14 @@ export class Renderer {
         this._drawDustMotes(ctx, viewState.ambientTime);
         this._drawVignette(ctx);
 
+        if (
+            viewState.pantograph &&
+            viewState.state !== GameState.MENU &&
+            viewState.state !== GameState.LOADING
+        ) {
+            this._drawPantograph(ctx, viewState.pantograph, viewState.ambientTime);
+        }
+
         if (viewState.state === GameState.PLAYING && viewState.pointer.isInside) {
             this._drawPointerReticle(ctx, viewState.pointer);
         }
@@ -947,6 +955,399 @@ export class Renderer {
         ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
         ctx.fill();
 
+        ctx.restore();
+    }
+
+    /**
+     * Renders the Phase 03 antique brass pantograph linkage, trails,
+     * pivot joints, anchor pedestal, miniature input control, and enlarged output nib.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {ReturnType<import('./pantograph.js').PantographEngine['getRenderState']>} pantograph
+     * @param {number} ambientTime
+     */
+    _drawPantograph(ctx, pantograph, ambientTime) {
+        const { anchor, input, output, reachLimits } = pantograph;
+
+        ctx.save();
+
+        // 1. Subtle reach boundary arcs around anchor
+        ctx.save();
+        ctx.setLineDash([5, 7]);
+        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = pantograph.isConstrained
+            ? 'rgba(240, 120, 92, 0.36)'
+            : 'rgba(229, 190, 107, 0.14)';
+
+        ctx.beginPath();
+        ctx.arc(anchor.x, anchor.y, reachLimits.minReach, -Math.PI * 0.45, Math.PI * 0.35);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(anchor.x, anchor.y, reachLimits.maxReach, -Math.PI * 0.45, Math.PI * 0.35);
+        ctx.stroke();
+
+        // Homothety alignment ray (Anchor -> Input -> Output)
+        ctx.strokeStyle = 'rgba(248, 223, 156, 0.22)';
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(anchor.x, anchor.y);
+        ctx.lineTo(output.x, output.y);
+        ctx.stroke();
+        ctx.restore();
+
+        // 2. Miniature input & enlarged output drafting trails
+        this._drawPantographTrail(ctx, pantograph.inputTrail, '229, 190, 107', 1.8);
+        this._drawPantographTrail(ctx, pantograph.outputTrail, '111, 164, 216', 2.4);
+
+        // 3. Draw secondary struts first, then primary graduated brass arms
+        for (const arm of pantograph.arms) {
+            if (arm.kind === 'secondary') {
+                this._drawPantographArm(ctx, arm);
+            }
+        }
+        for (const arm of pantograph.arms) {
+            if (arm.kind === 'primary') {
+                this._drawPantographArm(ctx, arm);
+            }
+        }
+
+        // 4. Pivot joints and anchor pedestal
+        for (const joint of pantograph.joints) {
+            if (joint.role === 'anchor') {
+                this._drawPantographAnchor(ctx, joint);
+            } else if (joint.role === 'elbow' || joint.role === 'pivot') {
+                this._drawPantographPivot(ctx, joint, joint.role === 'elbow');
+            }
+        }
+
+        // 5. Miniature input point & enlarged output point
+        this._drawPantographInputHandle(ctx, input, pantograph.isHovered, pantograph.isDragging, ambientTime);
+        this._drawPantographOutputNib(ctx, output, pantograph.scale, pantograph.isDragging, ambientTime);
+
+        ctx.restore();
+    }
+
+    /**
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {Array<{ x: number, y: number }>} points
+     * @param {string} rgb
+     * @param {number} width
+     */
+    _drawPantographTrail(ctx, points, rgb, width) {
+        if (points.length < 2) {
+            return;
+        }
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let i = 1; i < points.length; i++) {
+            const alpha = (i / points.length) * 0.58;
+            ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = width * (0.45 + 0.55 * (i / points.length));
+            ctx.beginPath();
+            ctx.moveTo(points[i - 1].x, points[i - 1].y);
+            ctx.lineTo(points[i].x, points[i].y);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    /**
+     * Renders a metallic brass linkage arm with beveled edges and optional scale ticks.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ from: { x: number, y: number }, to: { x: number, y: number }, kind: string, graduated: boolean }} arm
+     */
+    _drawPantographArm(ctx, arm) {
+        const dx = arm.to.x - arm.from.x;
+        const dy = arm.to.y - arm.from.y;
+        const length = Math.hypot(dx, dy);
+        if (length < 1e-3) {
+            return;
+        }
+
+        const angle = Math.atan2(dy, dx);
+        const isPrimary = arm.kind === 'primary';
+        const halfWidth = isPrimary ? 8.5 : 5.5;
+
+        ctx.save();
+        ctx.translate(arm.from.x, arm.from.y);
+        ctx.rotate(angle);
+
+        // Drop shadow for mechanical layering
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+        ctx.shadowBlur = 9;
+        ctx.shadowOffsetY = 4;
+
+        const armGrad = ctx.createLinearGradient(0, -halfWidth, 0, halfWidth);
+        if (isPrimary) {
+            armGrad.addColorStop(0, PALETTE.goldHighlight);
+            armGrad.addColorStop(0.28, PALETTE.brassMid);
+            armGrad.addColorStop(0.75, '#7a5422');
+            armGrad.addColorStop(1, '#3b260d');
+        } else {
+            armGrad.addColorStop(0, '#dcb267');
+            armGrad.addColorStop(0.4, '#8d6229');
+            armGrad.addColorStop(1, '#472f12');
+        }
+
+        ctx.fillStyle = armGrad;
+        ctx.beginPath();
+        ctx.roundRect(-halfWidth, -halfWidth, length + halfWidth * 2, halfWidth * 2, halfWidth);
+        ctx.fill();
+        ctx.restore();
+
+        // Chamfered edge highlight
+        ctx.strokeStyle = 'rgba(248, 223, 156, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(-halfWidth, -halfWidth, length + halfWidth * 2, halfWidth * 2, halfWidth);
+        ctx.stroke();
+
+        // Recessed center slot
+        if (length > 48) {
+            ctx.strokeStyle = 'rgba(18, 11, 6, 0.65)';
+            ctx.lineWidth = isPrimary ? 3.2 : 2;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(18, 0);
+            ctx.lineTo(length - 18, 0);
+            ctx.stroke();
+        }
+
+        // Graduated scale markings along primary arms
+        if (arm.graduated && length > 60) {
+            ctx.strokeStyle = 'rgba(248, 223, 156, 0.42)';
+            ctx.lineWidth = 1;
+            const step = 24;
+            for (let d = 24; d <= length - 24; d += step) {
+                const tickLen = d % 72 === 0 ? 4.5 : 2.5;
+                ctx.beginPath();
+                ctx.moveTo(d, -halfWidth + 1);
+                ctx.lineTo(d, -halfWidth + 1 + tickLen);
+                ctx.stroke();
+            }
+        }
+
+        ctx.restore();
+    }
+
+    /**
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number }} anchor
+     */
+    _drawPantographAnchor(ctx, anchor) {
+        ctx.save();
+        ctx.translate(anchor.x, anchor.y);
+
+        // Heavy bolted brass baseplate
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetY = 4;
+        const baseGrad = ctx.createRadialGradient(-4, -4, 3, 0, 0, 20);
+        baseGrad.addColorStop(0, PALETTE.goldHighlight);
+        baseGrad.addColorStop(0.55, PALETTE.brassMid);
+        baseGrad.addColorStop(1, '#4c3214');
+        ctx.fillStyle = baseGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.strokeStyle = 'rgba(248, 223, 156, 0.65)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        // Mounting screws around baseplate
+        ctx.fillStyle = PALETTE.bluedSteel;
+        for (let i = 0; i < 4; i++) {
+            const a = (i * Math.PI) / 2 + Math.PI * 0.25;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * 12, Math.sin(a) * 12, 2.1, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Ruby center bearing
+        ctx.fillStyle = PALETTE.rubyCore;
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = PALETTE.rubyGlow;
+        ctx.beginPath();
+        ctx.arc(-1.6, -1.6, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        this._drawCanvasTag(ctx, 0, 31, 'ANCHOR');
+        ctx.restore();
+    }
+
+    /**
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number }} joint
+     * @param {boolean} isElbow
+     */
+    _drawPantographPivot(ctx, joint, isElbow) {
+        const radius = isElbow ? 10 : 7.5;
+        ctx.save();
+        ctx.translate(joint.x, joint.y);
+
+        // Brass collar
+        ctx.fillStyle = PALETTE.brassBright;
+        ctx.strokeStyle = '#3b260d';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Blued steel center pin
+        ctx.fillStyle = PALETTE.bluedSteel;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#0e1826';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.38, -radius * 0.12);
+        ctx.lineTo(radius * 0.38, radius * 0.12);
+        ctx.stroke();
+
+        ctx.restore();
+    }
+
+    /**
+     * Renders the miniature input control stylus with active hover/drag feedback.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number }} input
+     * @param {boolean} isHovered
+     * @param {boolean} isDragging
+     * @param {number} ambientTime
+     */
+    _drawPantographInputHandle(ctx, input, isHovered, isDragging, ambientTime) {
+        const pulse = 1 + Math.sin(ambientTime * 4) * 0.08;
+        const haloRadius = isDragging ? 24 : isHovered ? 21 : 17 * pulse;
+
+        ctx.save();
+        ctx.translate(input.x, input.y);
+
+        // Interactive glow halo
+        const haloAlpha = isDragging ? 0.38 : isHovered ? 0.26 : 0.16;
+        const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, haloRadius + 8);
+        glow.addColorStop(0, `rgba(248, 223, 156, ${haloAlpha})`);
+        glow.addColorStop(1, 'rgba(248, 223, 156, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, haloRadius + 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer control ring
+        ctx.strokeStyle = isDragging ? '#ffffff' : isHovered ? PALETTE.goldHighlight : PALETTE.brassBright;
+        ctx.lineWidth = isDragging ? 2.4 : 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, haloRadius * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Stylus knob
+        const knobGrad = ctx.createRadialGradient(-2, -2, 1, 0, 0, 8.5);
+        knobGrad.addColorStop(0, '#fff2c9');
+        knobGrad.addColorStop(0.55, PALETTE.brassBright);
+        knobGrad.addColorStop(1, PALETTE.brassShadow);
+        ctx.fillStyle = knobGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#1b1108';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        this._drawCanvasTag(ctx, 0, 27, isDragging ? 'INPUT · ACTIVE' : 'INPUT (1×)');
+        ctx.restore();
+    }
+
+    /**
+     * Renders the enlarged output tracing nib and scale readout badge.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number }} output
+     * @param {number} scale
+     * @param {boolean} isDragging
+     * @param {number} ambientTime
+     */
+    _drawPantographOutputNib(ctx, output, scale, isDragging, ambientTime) {
+        const ringRadius = isDragging ? 18 + Math.sin(ambientTime * 7) * 2 : 16;
+
+        ctx.save();
+        ctx.translate(output.x, output.y);
+
+        // Luminous tracing halo
+        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 28);
+        glow.addColorStop(0, 'rgba(111, 164, 216, 0.34)');
+        glow.addColorStop(1, 'rgba(111, 164, 216, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 28, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Precision outer reticle
+        ctx.strokeStyle = PALETTE.bluedSteelHighlight;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Crosshair ticks
+        for (let i = 0; i < 4; i++) {
+            const a = (i * Math.PI) / 2;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * (ringRadius - 4), Math.sin(a) * (ringRadius - 4));
+            ctx.lineTo(Math.cos(a) * (ringRadius + 4), Math.sin(a) * (ringRadius + 4));
+            ctx.stroke();
+        }
+
+        // Brass collar + ruby tracing point
+        ctx.fillStyle = PALETTE.brassBright;
+        ctx.beginPath();
+        ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.rubyGlow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        this._drawCanvasTag(ctx, 0, 29, `OUTPUT (${scale.toFixed(2)}×)`);
+        ctx.restore();
+    }
+
+    /**
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} x
+     * @param {number} y
+     * @param {string} label
+     */
+    _drawCanvasTag(ctx, x, y, label) {
+        ctx.save();
+        ctx.font = '600 10px Consolas, ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const paddingX = 6;
+        const textWidth = ctx.measureText(label).width;
+        const boxW = textWidth + paddingX * 2;
+        const boxH = 16;
+
+        ctx.fillStyle = 'rgba(14, 9, 5, 0.82)';
+        ctx.strokeStyle = 'rgba(229, 190, 107, 0.42)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(x - boxW * 0.5, y - boxH * 0.5, boxW, boxH, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = PALETTE.ivoryText;
+        ctx.fillText(label, x, y + 0.5);
         ctx.restore();
     }
 }
