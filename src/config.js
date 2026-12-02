@@ -28,6 +28,8 @@ export const LEVEL_1_CONFIG = Object.freeze({
     name: 'Level 1 — The First Tick',
     shortName: 'The First Tick',
     difficulty: 'Easy',
+    theme: 'pocketwatch',
+    nodeCount: 2,
     requiredAccuracy: 80,
     totalChallenges: 5,
     starThresholds: Object.freeze({
@@ -35,6 +37,23 @@ export const LEVEL_1_CONFIG = Object.freeze({
         twoStars: 88,
         threeStars: 94,
     }),
+});
+
+export const LEVEL_2_CONFIG = Object.freeze({
+    id: 'level-2-the-rising-chamber',
+    number: 2,
+    name: 'Level 2 — The Rising Chamber',
+    shortName: 'The Rising Chamber',
+    difficulty: 'Normal',
+    theme: 'rising_chamber',
+    nodeCount: 3,
+    requiredAccuracy: 82,
+    totalChallenges: 3,
+});
+
+export const LEVELS_REGISTRY = Object.freeze({
+    1: LEVEL_1_CONFIG,
+    2: LEVEL_2_CONFIG,
 });
 
 export const SETTINGS_CONFIG = Object.freeze({
@@ -132,7 +151,7 @@ export const INPUT_KEYS = Object.freeze({
 
 export const PANTOGRAPH_CONFIG = Object.freeze({
     defaultNodeCount: 2,
-    supportedNodeCounts: Object.freeze([2, 4, 5, 6]),
+    supportedNodeCounts: Object.freeze([2, 3, 4, 5, 6]),
     anchor: Object.freeze({ x: 220, y: 470 }),
     initialInput: Object.freeze({ x: 372, y: 435 }),
     primaryArmLengthA: 400,

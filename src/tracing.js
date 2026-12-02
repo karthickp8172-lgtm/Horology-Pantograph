@@ -49,8 +49,11 @@ export class TracingEngine {
      * @param {{ blueprintIndex?: number }} [options]
      */
     constructor(options = {}) {
+        this.levelNumber = options.levelNumber ?? 1;
         this.blueprintIndex = options.blueprintIndex ?? 0;
-        this.blueprint = createBlueprintInstance(this.blueprintIndex);
+        this.blueprint = createBlueprintInstance(this.blueprintIndex, {
+            levelNumber: this.levelNumber,
+        });
 
         this.drawingActive = false;
         /** @type {Array<Array<{ x: number, y: number, precision: number, status: 'accurate' | 'near' | 'offtrack' }>>} */
@@ -73,12 +76,14 @@ export class TracingEngine {
     /**
      * Loads a blueprint template by index or ID and resets tracing state.
      * @param {number | string} idOrIndex
+     * @param {number} [levelNumber=this.levelNumber]
      */
-    loadBlueprint(idOrIndex) {
+    loadBlueprint(idOrIndex, levelNumber = this.levelNumber) {
+        this.levelNumber = levelNumber;
         if (typeof idOrIndex === 'number') {
             this.blueprintIndex = idOrIndex;
         }
-        this.blueprint = createBlueprintInstance(idOrIndex);
+        this.blueprint = createBlueprintInstance(idOrIndex, { levelNumber });
         this.totalSamples = this.blueprint.targetSamples.length;
         this.resetAttempt();
     }

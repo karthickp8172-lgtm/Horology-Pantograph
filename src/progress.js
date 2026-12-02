@@ -1,5 +1,7 @@
-import { BLUEPRINT_LIBRARY } from './blueprint.js';
+import { getBlueprintsForLevel, LEVEL_2_BLUEPRINTS, BLUEPRINT_LIBRARY } from './blueprint.js';
 import { PROGRESS_CONFIG } from './config.js';
+
+const ALL_CHALLENGES = [...BLUEPRINT_LIBRARY, ...LEVEL_2_BLUEPRINTS];
 
 /**
  * Computes mechanical gear stars (1–3) relative to a challenge's required accuracy.
@@ -59,18 +61,22 @@ export function calculateChallengeScore({
 }
 
 /**
- * Persists sequential Level 1 challenge unlocks, completions, best scores,
- * best accuracy, and earned gear stars in localStorage.
+ * Persists multi-level unlock status and per-challenge completions,
+ * best scores, best accuracy, and earned gear stars in localStorage.
  */
 export class ProgressManager {
     constructor() {
         /** @type {Record<string, { unlocked: boolean, completed: boolean, bestAccuracy: number, bestScore: number, bestStars: number, bestTimeSeconds: number | null }>} */
         this._challenges = {};
+        /** @type {Record<number, boolean>} */
+        this._unlockedLevels = { 1: true, 2: false };
         this._initDefaults();
         this.load();
     }
 
     _initDefaults() {
+        this._unlockedLevels = { 1: true, 2: false };
+
         BLUEPRINT_LIBRARY.forEach((bp, idx) => {
             this._challenges[bp.id] = {
                 unlocked: idx === 0,
@@ -81,6 +87,28 @@ export class ProgressManager {
                 bestTimeSeconds: null,
             };
         });
+
+        LEVEL_2_BLUEPRINTS.forEach((bp) => {
+            this._challenges[bp.id] = {
+                unlocked: false,
+                completed: false,
+                bestAccuracy: 0,
+                bestScore: 0,
+                bestStars: 0,
+                bestTimeSeconds: null,
+            };
+        });
+    }
+
+    /**
+     * @param {number} levelNumber
+     * @returns {boolean}
+     */
+    isLevelUnlocked(levelNumber) {
+        if (levelNumber === 1) {
+            return true;
+        }
+        return Boolean(this._unlockedLevels[levelNumber]);
     }
 
     /**
@@ -103,16 +131,18 @@ export class ProgressManager {
     }
 
     /**
-     * Returns aggregate Level 1 progress summary across all five challenges.
+     * Returns aggregate progress summary for a given level (1 or 2).
+     * @param {number} [levelNumber=1]
      */
-    getLevelSummary() {
+    getLevelSummary(levelNumber = 1) {
+        const list = getBlueprintsForLevel(levelNumber);
         let completedCount = 0;
         let unlockedCount = 0;
         let totalStars = 0;
         let totalScore = 0;
         let bestAccuracy = 0;
 
-        for (const bp of BLUEPRINT_LIBRARY) {
+        for (const bp of list) {
             const rec = this.getChallengeProgress(bp.id);
             if (rec.unlocked) unlockedCount++;
             if (rec.completed) completedCount++;
@@ -124,22 +154,24 @@ export class ProgressManager {
         }
 
         return {
+            levelNumber,
+            unlocked: this.isLevelUnlocked(levelNumber),
             completedCount,
             unlockedCount,
-            totalChallenges: BLUEPRINT_LIBRARY.length,
+            totalChallenges: list.length,
             totalStars,
-            maxStars: BLUEPRINT_LIBRARY.length * 3,
+            maxStars: list.length * 3,
             totalScore,
             bestAccuracy,
-            allCompleted: completedCount === BLUEPRINT_LIBRARY.length,
+            allCompleted: list.length > 0 && completedCount === list.length,
         };
     }
 
     /**
      * Compatibility summary for Level 1 card display.
      */
-    getLevelProgress() {
-        const summary = this.getLevelSummary();
+    getLevelProgress(levelNumber = 1) {
+        const summary = this.getLevelSummary(levelNumber);
         return {
             completed: summary.completedCount > 0,
             bestAccuracy: summary.bestAccuracy,
@@ -152,24 +184,28 @@ export class ProgressManager {
 
     /**
      * Records a challenge completion, preserves higher prior bests,
-     * and unlocks the next sequential challenge if not already unlocked.
+     * unlocks the next sequential challenge, and unlocks Level 2 when Level 1 finishes.
+     *
      * @param {{
+     *   levelNumber?: number,
      *   challengeIndex: number,
      *   accuracyPercent: number,
      *   score: number,
      *   stars: number,
      *   elapsedSeconds: number,
      * }} result
-     * @returns {{ record: object, unlockedNextIndex: number | null }}
+     * @returns {{ record: object, unlockedNextIndex: number | null, unlockedLevel2: boolean, levelAllCompleted: boolean }}
      */
     recordChallengeCompletion({
+        levelNumber = 1,
         challengeIndex,
         accuracyPercent,
         score,
         stars,
         elapsedSeconds,
     }) {
-        const bp = BLUEPRINT_LIBRARY[challengeIndex] ?? BLUEPRINT_LIBRARY[0];
+        const list = getBlueprintsForLevel(levelNumber);
+        const bp = list[challengeIndex] ?? list[0];
         const current = this.getChallengeProgress(bp.id);
 
         const safeAcc = Math.max(0, Math.min(100, Math.round(accuracyPercent)));
@@ -192,7 +228,7 @@ export class ProgressManager {
         };
 
         let unlockedNextIndex = null;
-        const nextBp = BLUEPRINT_LIBRARY[challengeIndex + 1];
+        const nextBp = list[challengeIndex + 1];
         if (nextBp) {
             const nextEntry = this._challenges[nextBp.id];
             if (nextEntry && !nextEntry.unlocked) {
@@ -201,10 +237,25 @@ export class ProgressManager {
             }
         }
 
+        const levelSummary = this.getLevelSummary(levelNumber);
+        let unlockedLevel2 = false;
+
+        // Unlock Level 2 (and its first challenge) once all Level 1 challenges are completed.
+        if (levelNumber === 1 && levelSummary.allCompleted && !this._unlockedLevels[2]) {
+            this._unlockedLevels[2] = true;
+            const firstL2 = LEVEL_2_BLUEPRINTS[0];
+            if (firstL2 && this._challenges[firstL2.id]) {
+                this._challenges[firstL2.id].unlocked = true;
+            }
+            unlockedLevel2 = true;
+        }
+
         this.save();
         return {
             record: this.getChallengeProgress(bp.id),
             unlockedNextIndex,
+            unlockedLevel2,
+            levelAllCompleted: levelSummary.allCompleted,
         };
     }
 
@@ -224,11 +275,16 @@ export class ProgressManager {
                     ? parsed.challenges
                     : parsed;
 
-            BLUEPRINT_LIBRARY.forEach((bp, idx) => {
+            if (parsed.unlockedLevels && typeof parsed.unlockedLevels === 'object') {
+                this._unlockedLevels[2] = Boolean(parsed.unlockedLevels[2]);
+            }
+
+            ALL_CHALLENGES.forEach((bp) => {
                 const saved = sourceMap[bp.id];
                 if (saved && typeof saved === 'object') {
+                    const isL1First = bp.id === BLUEPRINT_LIBRARY[0].id;
                     this._challenges[bp.id] = {
-                        unlocked: idx === 0 ? true : Boolean(saved.unlocked),
+                        unlocked: isL1First ? true : Boolean(saved.unlocked),
                         completed: Boolean(saved.completed),
                         bestAccuracy: Number.isFinite(Number(saved.bestAccuracy))
                             ? Math.max(0, Math.min(100, Math.round(Number(saved.bestAccuracy))))
@@ -247,6 +303,15 @@ export class ProgressManager {
                     };
                 }
             });
+
+            // Reconcile Level 2 unlock if all Level 1 challenges are already completed.
+            const l1Summary = this.getLevelSummary(1);
+            if (l1Summary.allCompleted) {
+                this._unlockedLevels[2] = true;
+            }
+            if (this._unlockedLevels[2] && LEVEL_2_BLUEPRINTS[0]) {
+                this._challenges[LEVEL_2_BLUEPRINTS[0].id].unlocked = true;
+            }
         } catch {
             // Keep clean defaults if storage is unavailable or invalid.
         }
@@ -256,7 +321,10 @@ export class ProgressManager {
         try {
             window.localStorage.setItem(
                 PROGRESS_CONFIG.storageKey,
-                JSON.stringify({ challenges: this._challenges })
+                JSON.stringify({
+                    unlockedLevels: this._unlockedLevels,
+                    challenges: this._challenges,
+                })
             );
         } catch {
             // Ignore storage errors gracefully.

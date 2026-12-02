@@ -29,6 +29,7 @@ export class Renderer {
         this.dpr = 1;
 
         this._staticLayer = null;
+        this._risingChamberStaticLayer = null;
         this._motes = this._createDustMotes(26);
         this.resize();
     }
@@ -126,41 +127,11 @@ export class Renderer {
 
         ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
 
-        const staticLayer = this._getStaticLayer();
-
-        ctx.save();
-        // Subtle parallax shift when directional arrow keys inspect the watch
-        ctx.translate(viewState.cameraOffset.x, viewState.cameraOffset.y);
-        ctx.drawImage(staticLayer, 0, 0);
-
-        // Layer 0 recessed gears
-        this._drawGearLayer(ctx, viewState.clockTime, 0);
-
-        // Decorative cutaway mainplate bridge over lower gears
-        this._drawMovementBridges(ctx);
-
-        // Layer 1 mid-plane gears
-        this._drawGearLayer(ctx, viewState.clockTime, 1);
-
-        // Oscillating escapement balance wheel
-        this._drawBalanceWheel(ctx, viewState.clockTime);
-
-        // Top bridge bar, ruby chaton jewels, and blued steel screws
-        this._drawCenterBridgeCap(ctx);
-        this._drawJewels(ctx);
-        this._drawScrews(ctx);
-
-        // Animated Breguet-style clock hands pivoting from the center arbor
-        this._drawClockHands(ctx, viewState.clockTime);
-
-        // Subtle glass crystal sheen and golden atmospheric glow
-        this._drawAtmosphericGlow(ctx, viewState.ambientTime);
-        this._drawCrystalSheen(ctx, viewState.ambientTime);
-        ctx.restore();
-
-        // Ambient floating gold dust and warm vignette
-        this._drawDustMotes(ctx, viewState.ambientTime);
-        this._drawVignette(ctx);
+        if (viewState.theme === 'rising_chamber') {
+            this._renderRisingChamberEnvironment(ctx, viewState);
+        } else {
+            this._renderPocketwatchEnvironment(ctx, viewState);
+        }
 
         if (
             viewState.tracing &&
@@ -186,6 +157,283 @@ export class Renderer {
         if (viewState.state === GameState.PLAYING && viewState.pointer.isInside) {
             this._drawPointerReticle(ctx, viewState.pointer);
         }
+    }
+
+    /**
+     * Renders the Phases 01-06 pocketwatch interior background.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} viewState
+     */
+    _renderPocketwatchEnvironment(ctx, viewState) {
+        const staticLayer = this._getStaticLayer();
+
+        ctx.save();
+        ctx.translate(viewState.cameraOffset.x, viewState.cameraOffset.y);
+        ctx.drawImage(staticLayer, 0, 0);
+
+        this._drawGearLayer(ctx, viewState.clockTime, 0);
+        this._drawMovementBridges(ctx);
+        this._drawGearLayer(ctx, viewState.clockTime, 1);
+        this._drawBalanceWheel(ctx, viewState.clockTime);
+        this._drawCenterBridgeCap(ctx);
+        this._drawJewels(ctx);
+        this._drawScrews(ctx);
+        this._drawClockHands(ctx, viewState.clockTime);
+        this._drawAtmosphericGlow(ctx, viewState.ambientTime);
+        this._drawCrystalSheen(ctx, viewState.ambientTime);
+        ctx.restore();
+
+        this._drawDustMotes(ctx, viewState.ambientTime);
+        this._drawVignette(ctx);
+    }
+
+    /**
+     * Renders the Phase 07 underground Rising Chamber environment:
+     * enormous gears, mechanical pillars, brass platforms, lower control levers,
+     * water channels (visual placeholder only), and atmospheric lighting.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} viewState
+     */
+    _renderRisingChamberEnvironment(ctx, viewState) {
+        const chamberStatic = this._getRisingChamberStaticLayer();
+
+        ctx.save();
+        ctx.translate(viewState.cameraOffset.x, viewState.cameraOffset.y);
+        ctx.drawImage(chamberStatic, 0, 0);
+
+        // Enormous rotating underground brass & bronze gears
+        const chamberGears = [
+            { x: 170, y: 240, outerRadius: 128, innerRadius: 28, teeth: 32, toothDepth: 11, spokes: 6, speed: 0.11, tone: 'bronze' },
+            { x: 1095, y: 235, outerRadius: 142, innerRadius: 32, teeth: 36, toothDepth: 12, spokes: 6, speed: -0.09, tone: 'brass' },
+            { x: 640, y: 370, outerRadius: 178, innerRadius: 38, teeth: 44, toothDepth: 12, spokes: 8, speed: 0.07, tone: 'bronze' },
+            { x: 865, y: 495, outerRadius: 96, innerRadius: 22, teeth: 24, toothDepth: 9, spokes: 5, speed: -0.15, tone: 'copper' },
+            { x: 350, y: 525, outerRadius: 88, innerRadius: 20, teeth: 22, toothDepth: 8, spokes: 5, speed: 0.16, tone: 'gold' },
+        ];
+        for (const gear of chamberGears) {
+            this._drawGear(ctx, gear, viewState.clockTime * gear.speed);
+        }
+
+        // Foreground brass platforms, mechanical pillars, dormant mainspring & levers
+        this._drawChamberStructures(ctx, viewState.ambientTime);
+
+        // Visual-only water channel along the bottom
+        this._drawChamberWaterPlaceholder(ctx, viewState.ambientTime);
+        ctx.restore();
+
+        // Atmospheric shafts & floating dust/mist motes
+        this._drawChamberAtmosphere(ctx, viewState.ambientTime);
+        this._drawDustMotes(ctx, viewState.ambientTime);
+        this._drawVignette(ctx);
+    }
+
+    _getRisingChamberStaticLayer() {
+        if (this._risingChamberStaticLayer) {
+            return this._risingChamberStaticLayer;
+        }
+        const offscreen = document.createElement('canvas');
+        offscreen.width = this.logicalWidth;
+        offscreen.height = this.logicalHeight;
+        const ctx = offscreen.getContext('2d');
+        if (!ctx) {
+            return offscreen;
+        }
+
+        const w = this.logicalWidth;
+        const h = this.logicalHeight;
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+        bgGrad.addColorStop(0, '#090b0f');
+        bgGrad.addColorStop(0.55, '#15191e');
+        bgGrad.addColorStop(1, '#0b141a');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Masonry vault ribs & engineering drafting grid
+        ctx.strokeStyle = 'rgba(196, 150, 72, 0.06)';
+        ctx.lineWidth = 1;
+        for (let x = 32; x < w; x += 64) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, h);
+            ctx.stroke();
+        }
+        for (let y = 32; y < h; y += 64) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+        }
+
+        // Recessed arched stone/bronze vault frame
+        ctx.strokeStyle = 'rgba(229, 190, 107, 0.14)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(640, 420, 440, Math.PI, 0);
+        ctx.stroke();
+
+        this._risingChamberStaticLayer = offscreen;
+        return offscreen;
+    }
+
+    /**
+     * Draws flanking mechanical pillars, elevated brass platforms,
+     * lower control levers, and a dormant coiled mainspring housing placeholder.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} ambientTime
+     */
+    _drawChamberStructures(ctx, ambientTime) {
+        const pillars = [72, 1172];
+        for (const px of pillars) {
+            const pillarGrad = ctx.createLinearGradient(px, 0, px + 36, 0);
+            pillarGrad.addColorStop(0, '#3a2613');
+            pillarGrad.addColorStop(0.45, '#8c642d');
+            pillarGrad.addColorStop(1, '#26180b');
+            ctx.fillStyle = pillarGrad;
+            ctx.fillRect(px, 60, 36, 565);
+
+            ctx.strokeStyle = 'rgba(248, 223, 156, 0.25)';
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(px, 60, 36, 565);
+
+            // Rivets along pillars
+            ctx.fillStyle = PALETTE.brassBright;
+            for (let y = 96; y < 600; y += 44) {
+                ctx.beginPath();
+                ctx.arc(px + 9, y, 2.2, 0, Math.PI * 2);
+                ctx.arc(px + 27, y, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // Left & right brass work platforms
+        const platforms = [
+            { x: 108, y: 500, w: 220, h: 20 },
+            { x: 950, y: 500, w: 222, h: 20 },
+        ];
+        for (const plat of platforms) {
+            const pGrad = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h);
+            pGrad.addColorStop(0, PALETTE.brassMid);
+            pGrad.addColorStop(0.5, '#6d4b1d');
+            pGrad.addColorStop(1, '#2d1e10');
+            ctx.fillStyle = pGrad;
+            ctx.beginPath();
+            ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 4);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(248, 223, 156, 0.38)';
+            ctx.stroke();
+        }
+
+        // Dormant coiled mainspring visual placeholder on upper-right pillar bracket
+        ctx.save();
+        ctx.translate(1105, 165);
+        ctx.strokeStyle = 'rgba(229, 190, 107, 0.42)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (let i = 0; i <= 54; i++) {
+            const t = i / 54;
+            const r = 8 + t * 28;
+            const a = t * Math.PI * 7;
+            const sx = Math.cos(a) * r;
+            const sy = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Lower mechanical control levers (visual fixtures along the aqueduct ledge)
+        const levers = [
+            { x: 190, y: 608, tilt: -0.32 + Math.sin(ambientTime * 0.7) * 0.03 },
+            { x: 245, y: 608, tilt: 0.28 },
+            { x: 1035, y: 608, tilt: -0.25 },
+            { x: 1090, y: 608, tilt: 0.34 + Math.cos(ambientTime * 0.6) * 0.03 },
+        ];
+        for (const lv of levers) {
+            ctx.save();
+            ctx.translate(lv.x, lv.y);
+            ctx.fillStyle = '#4c3216';
+            ctx.fillRect(-14, -4, 28, 10);
+            ctx.rotate(lv.tilt);
+            ctx.strokeStyle = PALETTE.brassBright;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(0, -34);
+            ctx.stroke();
+            ctx.fillStyle = PALETTE.rubyCore;
+            ctx.beginPath();
+            ctx.arc(0, -36, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    /**
+     * Visual placeholder water channel along the bottom of The Rising Chamber.
+     * Rising-water mechanics are reserved for Phase 08.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} ambientTime
+     */
+    _drawChamberWaterPlaceholder(ctx, ambientTime) {
+        const channelTop = 626;
+        const channelBottom = 720;
+
+        ctx.save();
+        // Aqueduct rim ledge
+        ctx.fillStyle = '#251a10';
+        ctx.fillRect(0, channelTop - 8, this.logicalWidth, 10);
+        ctx.strokeStyle = 'rgba(212, 168, 88, 0.35)';
+        ctx.beginPath();
+        ctx.moveTo(0, channelTop - 8);
+        ctx.lineTo(this.logicalWidth, channelTop - 8);
+        ctx.stroke();
+
+        // Calm subterranean water surface
+        const waterGrad = ctx.createLinearGradient(0, channelTop, 0, channelBottom);
+        waterGrad.addColorStop(0, 'rgba(38, 128, 146, 0.52)');
+        waterGrad.addColorStop(0.45, 'rgba(20, 74, 92, 0.72)');
+        waterGrad.addColorStop(1, 'rgba(8, 30, 42, 0.92)');
+        ctx.fillStyle = waterGrad;
+
+        ctx.beginPath();
+        ctx.moveTo(0, channelBottom);
+        for (let x = 0; x <= this.logicalWidth; x += 24) {
+            const wave = Math.sin(x * 0.02 + ambientTime * 2.1) * 2.5;
+            ctx.lineTo(x, channelTop + wave);
+        }
+        ctx.lineTo(this.logicalWidth, channelBottom);
+        ctx.closePath();
+        ctx.fill();
+
+        // Shimmering surface highlight line
+        ctx.strokeStyle = 'rgba(145, 226, 240, 0.42)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let x = 0; x <= this.logicalWidth; x += 24) {
+            const wave = Math.sin(x * 0.02 + ambientTime * 2.1) * 2.5;
+            if (x === 0) ctx.moveTo(x, channelTop + wave);
+            else ctx.lineTo(x, channelTop + wave);
+        }
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    /**
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} ambientTime
+     */
+    _drawChamberAtmosphere(ctx, ambientTime) {
+        const pulse = 0.09 + Math.sin(ambientTime * 0.85) * 0.02;
+        const warmGlow = ctx.createRadialGradient(640, 320, 40, 640, 360, 420);
+        warmGlow.addColorStop(0, `rgba(235, 179, 82, ${pulse})`);
+        warmGlow.addColorStop(1, 'rgba(235, 179, 82, 0)');
+        ctx.fillStyle = warmGlow;
+        ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
+
+        const waterGlow = ctx.createLinearGradient(0, 540, 0, 720);
+        waterGlow.addColorStop(0, 'rgba(72, 180, 200, 0)');
+        waterGlow.addColorStop(1, 'rgba(72, 180, 200, 0.14)');
+        ctx.fillStyle = waterGlow;
+        ctx.fillRect(0, 540, this.logicalWidth, 180);
     }
 
     /**
@@ -1172,10 +1420,12 @@ export class Renderer {
             }
         }
 
-        // 4. Pivot joints and anchor pedestal
+        // 4. Pivot joints, relay hubs, and anchor pedestal
         for (const joint of pantograph.joints) {
             if (joint.role === 'anchor') {
                 this._drawPantographAnchor(ctx, joint);
+            } else if (joint.role === 'relay') {
+                this._drawPantographRelay(ctx, joint);
             } else if (joint.role === 'elbow' || joint.role === 'pivot') {
                 this._drawPantographPivot(ctx, joint, joint.role === 'elbow');
             }
@@ -1374,6 +1624,36 @@ export class Renderer {
         ctx.moveTo(-radius * 0.38, -radius * 0.12);
         ctx.lineTo(radius * 0.38, radius * 0.12);
         ctx.stroke();
+
+        ctx.restore();
+    }
+
+    /**
+     * Renders the central articulated relay hub on the 3-node pantograph.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ x: number, y: number }} joint
+     */
+    _drawPantographRelay(ctx, joint) {
+        ctx.save();
+        ctx.translate(joint.x, joint.y);
+
+        ctx.fillStyle = PALETTE.goldHighlight;
+        ctx.strokeStyle = '#3b260d';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = PALETTE.rubyCore;
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.rubyGlow;
+        ctx.beginPath();
+        ctx.arc(-1.5, -1.5, 1.8, 0, Math.PI * 2);
+        ctx.fill();
 
         ctx.restore();
     }

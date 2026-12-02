@@ -1,4 +1,5 @@
-import { BLUEPRINT_LIBRARY, buildBlueprintPreviewPath } from './blueprint.js';
+import { buildBlueprintPreviewPath, getBlueprintsForLevel } from './blueprint.js';
+import { LEVELS_REGISTRY } from './config.js';
 
 export const MenuScreen = Object.freeze({
     MAIN: 'MAIN',
@@ -12,7 +13,7 @@ export const MenuScreen = Object.freeze({
 const VALID_SCREENS = new Set(Object.values(MenuScreen));
 
 /**
- * Manages the Phase 02 Main Menu navigation, sub-screen transitions,
+ * Manages Main Menu navigation, level/challenge selection cards,
  * settings controls binding, and clean event listener lifecycle.
  */
 export class MenuController {
@@ -21,7 +22,7 @@ export class MenuController {
      *   menuLayer: HTMLElement | null,
      *   settings: import('./settings.js').SettingsManager,
      *   progress?: import('./progress.js').ProgressManager | null,
-     *   onPlay: () => void,
+     *   onPlay: (levelNumber: number, challengeIndex: number) => void,
      *   onInteractionSound: () => void,
      * }} options
      */
@@ -33,6 +34,7 @@ export class MenuController {
         this.onInteractionSound = onInteractionSound;
 
         this.activeScreen = MenuScreen.MAIN;
+        this.activeLevelNumber = 1;
         this._isVisible = false;
         this._abortController = null;
         this._unsubscribeSettings = null;
@@ -69,7 +71,22 @@ export class MenuController {
         );
         this._fullscreenStatus = this.menuLayer.querySelector('#setting-fullscreen-status');
         this._fullscreenNote = this.menuLayer.querySelector('#setting-fullscreen-note');
+
         this._level1ProgressSummary = this.menuLayer.querySelector('#level-1-progress-summary');
+        this._level2Card = this.menuLayer.querySelector('#level-2-card');
+        this._level2ProgressSummary = this.menuLayer.querySelector('#level-2-progress-summary');
+        this._level2PlayBtn = /** @type {HTMLButtonElement | null} */ (
+            this.menuLayer.querySelector('#level-select-play-2')
+        );
+        this._level2LockBadge = this.menuLayer.querySelector('#level-2-lock-badge');
+
+        this._challengesEyebrow = this.menuLayer.querySelector('#challenges-level-eyebrow');
+        this._tabLevel1 = /** @type {HTMLButtonElement | null} */ (
+            this.menuLayer.querySelector('#tab-level-1')
+        );
+        this._tabLevel2 = /** @type {HTMLButtonElement | null} */ (
+            this.menuLayer.querySelector('#tab-level-2')
+        );
         this._challengeCardsList = this.menuLayer.querySelector('#challenge-cards-list');
         this._summaryCompleted = this.menuLayer.querySelector('#summary-completed');
         this._summaryStars = this.menuLayer.querySelector('#summary-stars');
@@ -84,7 +101,6 @@ export class MenuController {
         this._abortController = new AbortController();
         const { signal } = this._abortController;
 
-        // Delegated click handler prevents duplicate per-button listeners.
         this.menuLayer.addEventListener(
             'click',
             (event) => {
@@ -101,16 +117,23 @@ export class MenuController {
                 this.onInteractionSound();
 
                 if (action === 'play') {
-                    this.onPlay(0);
+                    this.onPlay(this.activeLevelNumber, 0);
+                } else if (action === 'open-level') {
+                    const lvl = Number(actionEl.dataset.levelNumber ?? 1);
+                    if (this.progress?.isLevelUnlocked(lvl) || lvl === 1) {
+                        this.activeLevelNumber = lvl;
+                        this.setScreen(MenuScreen.CHALLENGES);
+                    }
                 } else if (action === 'play-challenge') {
                     const idx = Number(actionEl.dataset.challengeIndex ?? 0);
-                    if (Number.isInteger(idx) && idx >= 0 && idx < BLUEPRINT_LIBRARY.length) {
-                        const bp = BLUEPRINT_LIBRARY[idx];
+                    const list = getBlueprintsForLevel(this.activeLevelNumber);
+                    if (Number.isInteger(idx) && idx >= 0 && idx < list.length) {
+                        const bp = list[idx];
                         const unlocked = this.progress
                             ? this.progress.getChallengeProgress(bp.id).unlocked
                             : idx === 0;
                         if (unlocked) {
-                            this.onPlay(idx);
+                            this.onPlay(this.activeLevelNumber, idx);
                         }
                     }
                 } else if (action === 'navigate') {
@@ -195,10 +218,14 @@ export class MenuController {
     /**
      * Switches between the Main Menu and its sub-screens cleanly.
      * @param {string} screenName
+     * @param {number} [levelNumber]
      */
-    setScreen(screenName) {
+    setScreen(screenName, levelNumber = this.activeLevelNumber) {
         if (!VALID_SCREENS.has(screenName)) {
             return;
+        }
+        if (this.progress?.isLevelUnlocked(levelNumber) || levelNumber === 1) {
+            this.activeLevelNumber = levelNumber;
         }
         this.activeScreen = screenName;
 
@@ -218,15 +245,33 @@ export class MenuController {
     }
 
     /**
-     * Renders the five Level 1 challenge cards with SVG blueprint previews,
-     * difficulty pills, best accuracy/score, stars, and unlock status.
+     * Renders challenge cards with SVG blueprint previews, difficulty pills,
+     * best accuracy/score, stars, and unlock status for activeLevelNumber.
      */
     syncChallengesUI() {
         if (!this._challengeCardsList || !this.progress) {
             return;
         }
 
-        const summary = this.progress.getLevelSummary();
+        const levelCfg = LEVELS_REGISTRY[this.activeLevelNumber] ?? LEVELS_REGISTRY[1];
+        const list = getBlueprintsForLevel(this.activeLevelNumber);
+        const summary = this.progress.getLevelSummary(this.activeLevelNumber);
+        const level2Unlocked = this.progress.isLevelUnlocked(2);
+
+        if (this._challengesEyebrow) {
+            this._challengesEyebrow.textContent = `${levelCfg.name} · ${levelCfg.difficulty}`;
+        }
+        if (this._tabLevel1) {
+            this._tabLevel1.classList.toggle('is-active', this.activeLevelNumber === 1);
+        }
+        if (this._tabLevel2) {
+            this._tabLevel2.disabled = !level2Unlocked;
+            this._tabLevel2.classList.toggle('is-active', this.activeLevelNumber === 2);
+            this._tabLevel2.textContent = level2Unlocked
+                ? 'Level 2 · The Rising Chamber'
+                : 'Level 2 (Locked)';
+        }
+
         if (this._summaryCompleted) {
             this._summaryCompleted.textContent = `${summary.completedCount}/${summary.totalChallenges}`;
         }
@@ -240,7 +285,7 @@ export class MenuController {
         const fragment = document.createDocumentFragment();
         const svgNs = 'http://www.w3.org/2000/svg';
 
-        BLUEPRINT_LIBRARY.forEach((bp, idx) => {
+        list.forEach((bp, idx) => {
             const rec = this.progress.getChallengeProgress(bp.id);
 
             const card = document.createElement('article');
@@ -249,7 +294,6 @@ export class MenuController {
             if (!rec.unlocked) card.classList.add('is-locked');
             card.dataset.challengeId = bp.id;
 
-            // Blueprint SVG Preview
             const previewWrap = document.createElement('div');
             previewWrap.className = 'challenge-preview';
             const svg = document.createElementNS(svgNs, 'svg');
@@ -260,7 +304,6 @@ export class MenuController {
             svg.appendChild(path);
             previewWrap.appendChild(svg);
 
-            // Title, Difficulty, Stats
             const meta = document.createElement('div');
             meta.className = 'challenge-meta';
 
@@ -293,7 +336,6 @@ export class MenuController {
             stats.append(starsSpan, accSpan, scoreSpan);
             meta.append(header, stats);
 
-            // Action & Status
             const actionWrap = document.createElement('div');
             actionWrap.className = 'challenge-action';
 
@@ -308,7 +350,7 @@ export class MenuController {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = rec.unlocked ? 'primary-btn level-launch-btn' : 'secondary-btn level-launch-btn';
-            btn.id = `btn-challenge-${bp.challengeNumber}`;
+            btn.id = `btn-challenge-${this.activeLevelNumber}-${bp.challengeNumber}`;
             btn.dataset.menuAction = 'play-challenge';
             btn.dataset.challengeIndex = String(idx);
             btn.disabled = !rec.unlocked;
@@ -323,19 +365,47 @@ export class MenuController {
     }
 
     /**
-     * Displays saved Level 1 completion & best accuracy on the Level Select card.
+     * Displays saved Level 1 and Level 2 unlock/progress summaries on Level Select.
      */
     syncProgressUI() {
-        if (!this._level1ProgressSummary || !this.progress) {
+        if (!this.progress) {
             return;
         }
-        const summary = this.progress.getLevelSummary();
-        if (summary.completedCount > 0) {
-            this._level1ProgressSummary.textContent =
-                `Completed: ${summary.completedCount}/${summary.totalChallenges} · Stars: ${summary.totalStars}/${summary.maxStars} · Total Score: ${summary.totalScore}`;
-        } else {
-            this._level1ProgressSummary.textContent =
-                'Trace five progressive blueprints in the pocketwatch gear chamber.';
+
+        const l1 = this.progress.getLevelSummary(1);
+        if (this._level1ProgressSummary) {
+            if (l1.completedCount > 0) {
+                this._level1ProgressSummary.textContent =
+                    `Completed: ${l1.completedCount}/${l1.totalChallenges} · Stars: ${l1.totalStars}/${l1.maxStars} · Score: ${l1.totalScore}`;
+            } else {
+                this._level1ProgressSummary.textContent =
+                    'Trace five progressive blueprints in the pocketwatch gear chamber.';
+            }
+        }
+
+        const l2 = this.progress.getLevelSummary(2);
+        if (this._level2Card) {
+            this._level2Card.classList.toggle('level-card-ready', l2.unlocked);
+            this._level2Card.classList.toggle('level-card-locked', !l2.unlocked);
+            this._level2Card.setAttribute('aria-disabled', String(!l2.unlocked));
+        }
+        if (this._level2PlayBtn) {
+            this._level2PlayBtn.hidden = !l2.unlocked;
+        }
+        if (this._level2LockBadge) {
+            this._level2LockBadge.hidden = l2.unlocked;
+        }
+        if (this._level2ProgressSummary) {
+            if (!l2.unlocked) {
+                this._level2ProgressSummary.textContent =
+                    'Complete all 5 Level 1 challenges to unlock.';
+            } else if (l2.completedCount > 0) {
+                this._level2ProgressSummary.textContent =
+                    `Completed: ${l2.completedCount}/${l2.totalChallenges} · Stars: ${l2.totalStars}/${l2.maxStars} · Score: ${l2.totalScore}`;
+            } else {
+                this._level2ProgressSummary.textContent =
+                    'Operate the 3-node pantograph across 3 underground chamber blueprints.';
+            }
         }
     }
 

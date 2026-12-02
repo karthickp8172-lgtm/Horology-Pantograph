@@ -1,5 +1,5 @@
-import { BLUEPRINT_LIBRARY } from './blueprint.js';
-import { GAME_CONFIG, INPUT_KEYS, LEVEL_1_CONFIG, PANTOGRAPH_CONFIG } from './config.js';
+import { getBlueprintsForLevel } from './blueprint.js';
+import { GAME_CONFIG, INPUT_KEYS, LEVELS_REGISTRY, PANTOGRAPH_CONFIG } from './config.js';
 import { InputManager } from './input.js';
 import { MenuController, MenuScreen } from './menu.js';
 import { PantographEngine } from './pantograph.js';
@@ -62,11 +62,14 @@ export class Game {
         this.soundFeedback = new SoundFeedback();
         this.progress = new ProgressManager();
         this.pantograph = new PantographEngine();
-        this.tracing = new TracingEngine({ blueprintIndex: 0 });
+        this.tracing = new TracingEngine({ blueprintIndex: 0, levelNumber: 1 });
+        this.currentLevelNumber = 1;
         this.currentChallengeIndex = 0;
         this.lastAwardedStars = 0;
         this.lastScoreBreakdown = null;
         this.lastUnlockedNextIndex = null;
+        this.lastUnlockedLevel2 = false;
+        this.lastLevelAllCompleted = false;
 
         this._isRunning = false;
         this._rafId = null;
@@ -96,7 +99,8 @@ export class Game {
             menuLayer,
             settings: this.settings,
             progress: this.progress,
-            onPlay: (challengeIndex = 0) => this.enterLevelIntro(challengeIndex),
+            onPlay: (levelNumber = 1, challengeIndex = 0) =>
+                this.enterLevelIntro(levelNumber, challengeIndex),
             onInteractionSound: () => this._playUiTick(),
         });
 
@@ -162,12 +166,20 @@ export class Game {
      * Resets session counters and enters active PLAYING state.
      */
     /**
-     * Prepares the selected Level 1 challenge and displays its introduction screen.
+     * Prepares the selected level & challenge and displays its introduction screen.
+     * @param {number} [levelNumber=this.currentLevelNumber]
      * @param {number} [challengeIndex=this.currentChallengeIndex]
      */
-    enterLevelIntro(challengeIndex = this.currentChallengeIndex) {
-        const bp = BLUEPRINT_LIBRARY[challengeIndex] ?? BLUEPRINT_LIBRARY[0];
+    enterLevelIntro(
+        levelNumber = this.currentLevelNumber,
+        challengeIndex = this.currentChallengeIndex
+    ) {
+        const safeLevel = this.progress.isLevelUnlocked(levelNumber) ? levelNumber : 1;
+        const list = getBlueprintsForLevel(safeLevel);
+        const bp = list[challengeIndex] ?? list[0];
         const rec = this.progress.getChallengeProgress(bp.id);
+
+        this.currentLevelNumber = safeLevel;
         this.currentChallengeIndex = rec.unlocked ? challengeIndex : 0;
 
         this._resetLevelAttemptState();
@@ -186,7 +198,10 @@ export class Game {
     }
 
     _resetLevelAttemptState() {
-        this.tracing.loadBlueprint(this.currentChallengeIndex);
+        const levelCfg = LEVELS_REGISTRY[this.currentLevelNumber] ?? LEVELS_REGISTRY[1];
+        this.pantograph.setNodeCount(levelCfg.nodeCount);
+        this.tracing.loadBlueprint(this.currentChallengeIndex, this.currentLevelNumber);
+
         this.session.elapsedSeconds = 0;
         this.session.score = GAME_CONFIG.initialScore;
         this.session.progressPercent = GAME_CONFIG.initialProgress;
@@ -194,9 +209,10 @@ export class Game {
         this.lastAwardedStars = 0;
         this.lastScoreBreakdown = null;
         this.lastUnlockedNextIndex = null;
+        this.lastUnlockedLevel2 = false;
+        this.lastLevelAllCompleted = false;
         this.cameraOffset.x = 0;
         this.cameraOffset.y = 0;
-        this.pantograph.reset();
     }
 
     togglePause() {
@@ -274,6 +290,7 @@ export class Game {
         );
 
         const savedResult = this.progress.recordChallengeCompletion({
+            levelNumber: this.currentLevelNumber,
             challengeIndex: this.currentChallengeIndex,
             accuracyPercent: this.tracing.accuracyPercent,
             score: breakdown.totalScore,
@@ -281,6 +298,8 @@ export class Game {
             elapsedSeconds: this.session.elapsedSeconds,
         });
         this.lastUnlockedNextIndex = savedResult.unlockedNextIndex;
+        this.lastUnlockedLevel2 = savedResult.unlockedLevel2;
+        this.lastLevelAllCompleted = savedResult.levelAllCompleted;
 
         this.state.setState(GameState.LEVEL_COMPLETE);
     }
@@ -446,10 +465,16 @@ export class Game {
      * Renders the pocketwatch interior scene and pantograph linkage via Renderer.
      */
     render() {
+        const levelCfg = LEVELS_REGISTRY[this.currentLevelNumber] ?? LEVELS_REGISTRY[1];
+        const activeTheme = this.state.isAny(GameState.MENU, GameState.LOADING)
+            ? 'pocketwatch'
+            : levelCfg.theme;
+
         this.renderer.render({
             clockTime: this.clockTime,
             ambientTime: this.ambientTime,
             state: this.state.current,
+            theme: activeTheme,
             cameraOffset: this.cameraOffset,
             pointer: this.input.mouse,
             pantograph: this.pantograph.getRenderState(),
@@ -615,12 +640,15 @@ export class Game {
                 if (this.state.is(GameState.PAUSED)) {
                     this.state.setState(GameState.PLAYING);
                 } else if (this.state.is(GameState.LEVEL_COMPLETE)) {
+                    const list = getBlueprintsForLevel(this.currentLevelNumber);
                     const nextIdx = this.currentChallengeIndex + 1;
-                    if (nextIdx < BLUEPRINT_LIBRARY.length) {
-                        this.enterLevelIntro(nextIdx);
+                    if (nextIdx < list.length) {
+                        this.enterLevelIntro(this.currentLevelNumber, nextIdx);
+                    } else if (this.currentLevelNumber === 1 && this.progress.isLevelUnlocked(2)) {
+                        this.enterLevelIntro(2, 0);
                     } else {
                         this.state.setState(GameState.MENU);
-                        this.menu.setScreen(MenuScreen.CHALLENGES);
+                        this.menu.setScreen(MenuScreen.CHALLENGES, this.currentLevelNumber);
                     }
                 } else {
                     this.startOrRestartPlay();
@@ -643,7 +671,7 @@ export class Game {
             () => {
                 this._playUiTick();
                 this.state.setState(GameState.MENU);
-                this.menu.setScreen(MenuScreen.CHALLENGES);
+                this.menu.setScreen(MenuScreen.CHALLENGES, this.currentLevelNumber);
             },
             { signal }
         );
@@ -842,9 +870,12 @@ export class Game {
 
         this.menu.setVisible(isMenu);
 
+        const levelCfg = LEVELS_REGISTRY[this.currentLevelNumber] ?? LEVELS_REGISTRY[1];
+        const levelList = getBlueprintsForLevel(this.currentLevelNumber);
+
         if (hudLevelLabel) {
             hudLevelLabel.textContent =
-                `Level 1 · Ch.${this.tracing.blueprint.challengeNumber} (${this.tracing.blueprint.difficulty})`;
+                `Level ${levelCfg.number} · Ch.${this.tracing.blueprint.challengeNumber} (${this.tracing.blueprint.difficulty})`;
         }
         if (levelName) {
             levelName.textContent = this.session.levelName;
@@ -888,6 +919,26 @@ export class Game {
         }
         if (overlayIntroList) {
             overlayIntroList.hidden = !isIntro;
+            if (isIntro) {
+                const items = overlayIntroList.querySelectorAll('li');
+                if (items.length >= 3) {
+                    if (this.currentLevelNumber === 2) {
+                        items[0].innerHTML =
+                            'Operate the <strong>3-node compound pantograph</strong> using mouse drag or <strong>Arrow / WASD</strong> keys.';
+                        items[1].innerHTML =
+                            'Press <strong>Space</strong> (or click <strong>Draw: Standby</strong>) to trace the miniature blueprint inside the underground chamber.';
+                        items[2].innerHTML =
+                            `Keep all linkage arms aligned and reach <strong>${bp.requiredAccuracy}% accuracy</strong> to synchronize the chamber.`;
+                    } else {
+                        items[0].innerHTML =
+                            'Drag the brass <strong>INPUT</strong> handle (or use <strong>Arrow / WASD</strong> keys) to steer the pantograph arms.';
+                        items[1].innerHTML =
+                            'Press <strong>Space</strong> (or click <strong>Draw: Standby</strong>) to begin tracing the miniature blueprint onto the target dial.';
+                        items[2].innerHTML =
+                            `Pause drawing anytime to reposition without stray lines, then reach <strong>${bp.requiredAccuracy}% accuracy</strong> to finish.`;
+                    }
+                }
+            }
         }
         if (overlayStats) {
             overlayStats.hidden = !(isComplete || isFailed);
@@ -906,16 +957,42 @@ export class Game {
             }
         }
         if (unlockBanner) {
-            const hasUnlock = isComplete && this.lastUnlockedNextIndex !== null;
+            const hasUnlock =
+                isComplete &&
+                (this.lastUnlockedNextIndex !== null || this.lastUnlockedLevel2);
             unlockBanner.hidden = !hasUnlock;
-            if (hasUnlock && this.lastUnlockedNextIndex !== null) {
-                const unlockedBp = BLUEPRINT_LIBRARY[this.lastUnlockedNextIndex];
-                unlockBanner.textContent =
-                    `Unlocked: Challenge ${unlockedBp.challengeNumber} — ${unlockedBp.title}!`;
+            if (hasUnlock) {
+                if (this.lastUnlockedLevel2) {
+                    unlockBanner.textContent =
+                        'Unlocked: Level 2 — The Rising Chamber!';
+                } else if (this.lastUnlockedNextIndex !== null) {
+                    const unlockedBp = levelList[this.lastUnlockedNextIndex];
+                    unlockBanner.textContent =
+                        `Unlocked: Challenge ${unlockedBp.challengeNumber} — ${unlockedBp.title}!`;
+                }
             }
         }
 
-        const hasNextChallenge = this.currentChallengeIndex + 1 < BLUEPRINT_LIBRARY.length;
+        const hasNextChallenge = this.currentChallengeIndex + 1 < levelList.length;
+        const levelSummary = this.progress.getLevelSummary(this.currentLevelNumber);
+
+        let completeTitle = 'CHALLENGE COMPLETE';
+        let completeSubtitle = `Earned ${this.lastAwardedStars} of 3 Mechanical Gears!`;
+        let completePrimaryText = hasNextChallenge ? 'Next Challenge' : 'View Challenges';
+
+        if (isComplete && !hasNextChallenge && this.lastLevelAllCompleted) {
+            if (this.currentLevelNumber === 1) {
+                completeTitle = 'LEVEL 1 COMPLETE';
+                completeSubtitle =
+                    `All 5 Level 1 challenges mastered! (${levelSummary.totalStars}/${levelSummary.maxStars} Gears · Score ${levelSummary.totalScore})`;
+                completePrimaryText = 'Enter Level 2';
+            } else if (this.currentLevelNumber === 2) {
+                completeTitle = 'LEVEL 2 COMPLETE';
+                completeSubtitle =
+                    `The Rising Chamber synchronized! (${levelSummary.totalStars}/${levelSummary.maxStars} Gears · Score ${levelSummary.totalScore})`;
+                completePrimaryText = 'View Challenges';
+            }
+        }
 
         const configs = {
             [GameState.LOADING]: {
@@ -929,7 +1006,7 @@ export class Game {
                 showSecondary: false,
             },
             [GameState.LEVEL_INTRO]: {
-                eyebrow: `Level ${LEVEL_1_CONFIG.number} · Challenge ${bp.challengeNumber} of ${BLUEPRINT_LIBRARY.length} (${bp.difficulty})`,
+                eyebrow: `Level ${levelCfg.number} · Challenge ${bp.challengeNumber} of ${levelList.length} (${bp.difficulty})`,
                 title: bp.title.toUpperCase(),
                 subtitle: savedRecord.completed
                     ? `${bp.description} Best: ${savedRecord.bestAccuracy}% · Score: ${savedRecord.bestScore} (${savedRecord.bestStars}/3 Gears)`
@@ -951,17 +1028,17 @@ export class Game {
                 showSecondary: true,
             },
             [GameState.LEVEL_COMPLETE]: {
-                eyebrow: `Challenge ${bp.challengeNumber} Complete`,
-                title: 'CHALLENGE COMPLETE',
-                subtitle: `Earned ${this.lastAwardedStars} of 3 Mechanical Gears!`,
-                primaryText: hasNextChallenge ? 'Next Challenge' : 'View Challenges',
+                eyebrow: `${levelCfg.name} · Ch.${bp.challengeNumber}`,
+                title: completeTitle,
+                subtitle: completeSubtitle,
+                primaryText: completePrimaryText,
                 showPrimary: true,
                 showReplay: true,
                 showChallenges: true,
                 showSecondary: true,
             },
             [GameState.GAME_OVER]: {
-                eyebrow: `Challenge ${bp.challengeNumber} Incomplete`,
+                eyebrow: `${levelCfg.name} · Ch.${bp.challengeNumber}`,
                 title: 'Attempt Failed',
                 subtitle: this._formatFailureReason(),
                 primaryText: 'Retry Challenge',

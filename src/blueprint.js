@@ -214,6 +214,151 @@ export const BLUEPRINT_LIBRARY = Object.freeze([
 ]);
 
 /**
+ * Three progressive Level 2 challenges designed for the 3-node pantograph
+ * inside The Rising Chamber.
+ */
+export const LEVEL_2_BLUEPRINTS = Object.freeze([
+    {
+        id: 'level-2-ch-1',
+        levelNumber: 2,
+        challengeNumber: 1,
+        title: 'The Chamber Dial',
+        name: 'Level 2 · Ch. 1 — The Chamber Dial',
+        difficulty: 'Normal',
+        description: 'Trace a large circular clock pattern with inner index markings.',
+        recommendedScale: 2.0,
+        requiredAccuracy: 82,
+        toleranceRadius: 18,
+        parTimeSeconds: 45,
+        shapes: [
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.9,
+                segments: 36,
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.56,
+                segments: 28,
+            },
+            {
+                type: 'line',
+                from: { x: 0, y: -0.9 },
+                to: { x: 0, y: -0.56 },
+            },
+            {
+                type: 'line',
+                from: { x: 0.9, y: 0 },
+                to: { x: 0.56, y: 0 },
+            },
+            {
+                type: 'line',
+                from: { x: 0, y: 0.9 },
+                to: { x: 0, y: 0.56 },
+            },
+            {
+                type: 'line',
+                from: { x: -0.9, y: 0 },
+                to: { x: -0.56, y: 0 },
+            },
+        ],
+    },
+    {
+        id: 'level-2-ch-2',
+        levelNumber: 2,
+        challengeNumber: 2,
+        title: 'The Floodgate Symbol',
+        name: 'Level 2 · Ch. 2 — The Floodgate Symbol',
+        difficulty: 'Normal+',
+        description: 'Trace a multi-section geometric floodgate blueprint.',
+        recommendedScale: 2.0,
+        requiredAccuracy: 84,
+        toleranceRadius: 17,
+        parTimeSeconds: 55,
+        shapes: [
+            {
+                type: 'polygon',
+                points: [
+                    { x: -0.78, y: -0.74 },
+                    { x: 0.78, y: -0.74 },
+                    { x: 0.56, y: 0.78 },
+                    { x: -0.56, y: 0.78 },
+                ],
+            },
+            {
+                type: 'line',
+                from: { x: 0, y: -0.74 },
+                to: { x: 0, y: 0.78 },
+            },
+            {
+                type: 'polyline',
+                closed: false,
+                points: [
+                    { x: -0.58, y: 0.16 },
+                    { x: -0.28, y: -0.1 },
+                    { x: 0, y: 0.16 },
+                    { x: 0.28, y: -0.1 },
+                    { x: 0.58, y: 0.16 },
+                ],
+            },
+        ],
+    },
+    {
+        id: 'level-2-ch-3',
+        levelNumber: 2,
+        challengeNumber: 3,
+        title: 'The Rising Master Gear',
+        name: 'Level 2 · Ch. 3 — The Rising Master Gear',
+        difficulty: 'Hard',
+        description: 'Trace a complex connected mechanical master gear.',
+        recommendedScale: 2.0,
+        requiredAccuracy: 86,
+        toleranceRadius: 16,
+        parTimeSeconds: 65,
+        shapes: [
+            {
+                type: 'polygon',
+                points: buildGearPolygon(0, 0, 0.88, 0.66, 8),
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.34,
+                segments: 24,
+            },
+            {
+                type: 'line',
+                from: { x: -0.46, y: -0.46 },
+                to: { x: 0.46, y: 0.46 },
+            },
+            {
+                type: 'line',
+                from: { x: -0.46, y: 0.46 },
+                to: { x: 0.46, y: -0.46 },
+            },
+        ],
+    },
+]);
+
+export const LEVEL_BLUEPRINTS = Object.freeze({
+    1: BLUEPRINT_LIBRARY,
+    2: LEVEL_2_BLUEPRINTS,
+});
+
+/**
+ * Returns the blueprint challenge list for the given level number.
+ * @param {number} [levelNumber=1]
+ */
+export function getBlueprintsForLevel(levelNumber = 1) {
+    return LEVEL_BLUEPRINTS[levelNumber] ?? BLUEPRINT_LIBRARY;
+}
+
+/**
  * Converts a normalized shape definition into an array of 2D polyline vertices.
  * @param {object} shape
  * @param {{ x: number, y: number }} center
@@ -358,17 +503,21 @@ function samplePolylines(polylines, spacing) {
  *
  * @param {string | number} [idOrIndex=0]
  * @param {{
+ *   levelNumber?: number,
  *   anchor?: { x: number, y: number },
  *   miniCenter?: { x: number, y: number },
  *   miniRadius?: number,
  * }} [placement]
  */
 export function createBlueprintInstance(idOrIndex = 0, placement = {}) {
-    let template = BLUEPRINT_LIBRARY[0];
+    const levelList = getBlueprintsForLevel(placement.levelNumber ?? 1);
+    const allBlueprints = [...BLUEPRINT_LIBRARY, ...LEVEL_2_BLUEPRINTS];
+
+    let template = levelList[0];
     if (typeof idOrIndex === 'number') {
-        template = BLUEPRINT_LIBRARY[idOrIndex] ?? BLUEPRINT_LIBRARY[0];
+        template = levelList[idOrIndex] ?? levelList[0];
     } else if (typeof idOrIndex === 'string') {
-        template = BLUEPRINT_LIBRARY.find((bp) => bp.id === idOrIndex) ?? BLUEPRINT_LIBRARY[0];
+        template = allBlueprints.find((bp) => bp.id === idOrIndex) ?? levelList[0];
     }
 
     const anchor = placement.anchor ?? PANTOGRAPH_CONFIG.anchor;

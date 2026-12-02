@@ -107,10 +107,18 @@
                         </nav>
                     </div>
 
-                    <!-- Level 1 Challenge Selection & Progress Screen -->
+                    <!-- Level 1 & 2 Challenge Selection & Progress Screen -->
                     <div class="menu-screen" data-menu-screen="CHALLENGES" hidden>
-                        <p class="subscreen-eyebrow">Level 1 · The First Tick</p>
+                        <p class="subscreen-eyebrow" id="challenges-level-eyebrow">Level 1 · The First Tick</p>
                         <h2 class="subscreen-title">BLUEPRINT CHALLENGES</h2>
+                        <div class="level-tabs" role="tablist" aria-label="Select Level Challenges">
+                            <button type="button" class="tab-btn is-active" id="tab-level-1" data-menu-action="open-level" data-level-number="1">
+                                Level 1 · The First Tick
+                            </button>
+                            <button type="button" class="tab-btn" id="tab-level-2" data-menu-action="open-level" data-level-number="2" disabled>
+                                Level 2 · The Rising Chamber
+                            </button>
+                        </div>
                         <div class="challenges-summary" id="challenges-summary-bar">
                             <span>Completed: <strong id="summary-completed">0/5</strong></span>
                             <span>Stars: <strong id="summary-stars">0/15</strong></span>
@@ -131,19 +139,22 @@
                         <div class="level-list">
                             <article class="level-card level-card-ready">
                                 <div class="level-card-info">
-                                    <h3>Level 1 — The First Tick <span class="level-diff">5 Challenges</span></h3>
+                                    <h3>Level 1 — The First Tick <span class="level-diff">Easy</span></h3>
                                     <p id="level-1-progress-summary">Trace five progressive blueprints in the pocketwatch gear chamber.</p>
                                 </div>
-                                <button type="button" class="primary-btn level-launch-btn" id="level-select-play-1" data-menu-action="navigate" data-menu-target="CHALLENGES">
+                                <button type="button" class="primary-btn level-launch-btn" id="level-select-play-1" data-menu-action="open-level" data-level-number="1">
                                     Open
                                 </button>
                             </article>
-                            <article class="level-card level-card-locked" aria-disabled="true">
+                            <article class="level-card level-card-locked" id="level-2-card" aria-disabled="true">
                                 <div class="level-card-info">
-                                    <h3>Level 2 — Mainspring Vault</h3>
-                                    <p>Locked for future development phases.</p>
+                                    <h3>Level 2 — The Rising Chamber <span class="level-diff level-diff-normal">Normal</span></h3>
+                                    <p id="level-2-progress-summary">Complete all 5 Level 1 challenges to unlock.</p>
                                 </div>
-                                <span class="level-badge">Coming Later</span>
+                                <button type="button" class="primary-btn level-launch-btn" id="level-select-play-2" data-menu-action="open-level" data-level-number="2" hidden>
+                                    Open
+                                </button>
+                                <span class="level-badge" id="level-2-lock-badge">Locked</span>
                             </article>
                             <article class="level-card level-card-locked" aria-disabled="true">
                                 <div class="level-card-info">

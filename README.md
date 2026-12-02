@@ -42,6 +42,13 @@
 - **Challenge Selection & Progress Screen (`src/menu.js`)**: Five antique-brass challenge cards displaying dynamic SVG blueprint previews, difficulty badges, completion status, best accuracy, best score, and earned gear stars (`0/15` total).
 - **Scoring Breakdown & Sequential Unlocks (`src/progress.js`)**: Deterministic formula combining Accuracy Base, Time Bonus, and Precision Bonus alongside 3-star ratings, unlocking each next challenge upon completion and persisting all records in `localStorage`.
 
+## Phase 07 — Level 2: The Rising Chamber
+
+- **Level 2 (`LEVEL_2_CONFIG`)**: *The Rising Chamber* (`Normal`), unlocked after completing all 5 Level 1 challenges while preserving all Level 1 progress and replayability.
+- **3-Node Compound Pantograph (`src/pantograph.js`)**: Multi-pivot compound linkage (`nodeCount: 3`) with fixed arm lengths, central relay hub, alternating scissor stages, and exact homothety scaling.
+- **Underground Chamber Environment (`src/renderer.js`)**: Enormous rotating brass gears, mechanical pillars, brass platforms, lower control levers, dormant mainspring housing, and visual-only bottom water channels (hazards reserved for Phase 08).
+- **Three Playable Level 2 Challenges (`src/blueprint.js`)**: *The Chamber Dial*, *The Floodgate Symbol*, and *The Rising Master Gear* with sequential unlocks, scoring, and 3-star completion summary.
+
 ## Project Structure
 
 ```text
