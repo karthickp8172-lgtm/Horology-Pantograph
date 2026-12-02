@@ -12,10 +12,28 @@ export const GAME_CONFIG = Object.freeze({
     maxDeltaSeconds: 0.05,
     maxDevicePixelRatio: 2,
     loadingDurationSeconds: 0.45,
-    initialLevelName: 'Caliber I — Escapement Chamber',
+    initialLevelName: 'Level 1 — The First Tick',
     initialScore: 0,
     initialProgress: 0,
     totalObjectives: 0,
+});
+
+export const PROGRESS_CONFIG = Object.freeze({
+    storageKey: 'horology_pantograph_progress_v1',
+});
+
+export const LEVEL_1_CONFIG = Object.freeze({
+    id: 'level-1-the-first-tick',
+    number: 1,
+    name: 'Level 1 — The First Tick',
+    shortName: 'The First Tick',
+    difficulty: 'Easy',
+    requiredAccuracy: 80,
+    starThresholds: Object.freeze({
+        oneStar: 80,
+        twoStars: 88,
+        threeStars: 94,
+    }),
 });
 
 export const SETTINGS_CONFIG = Object.freeze({
@@ -39,24 +57,24 @@ export const MENU_CONFIG = Object.freeze({
     ]),
     levelPlaceholders: Object.freeze([
         {
-            id: 'caliber-1',
-            name: 'Caliber I — Escapement Chamber',
-            badge: 'Playable Entry',
-            description: 'Enter the brass pocketwatch foundation chamber.',
+            id: 'level-1-the-first-tick',
+            name: 'Level 1 — The First Tick',
+            badge: 'Easy · Playable',
+            description: 'Trace the escapement crest inside the antique pocketwatch chamber.',
             unlocked: true,
         },
         {
-            id: 'caliber-2',
-            name: 'Caliber II — Mainspring Vault',
+            id: 'level-2-upcoming',
+            name: 'Level 2 — Mainspring Vault',
             badge: 'Coming Later',
-            description: 'Pantograph linkage puzzles arrive in upcoming phases.',
+            description: 'Locked for future development phases.',
             unlocked: false,
         },
         {
-            id: 'caliber-3',
-            name: 'Caliber III — Tourbillon Gallery',
+            id: 'level-3-upcoming',
+            name: 'Level 3 — Tourbillon Gallery',
             badge: 'Coming Later',
-            description: 'High-precision blueprint scaling arrives in upcoming phases.',
+            description: 'Locked for future development phases.',
             unlocked: false,
         },
     ]),

@@ -17,13 +17,15 @@ export class MenuController {
      * @param {{
      *   menuLayer: HTMLElement | null,
      *   settings: import('./settings.js').SettingsManager,
+     *   progress?: import('./progress.js').ProgressManager | null,
      *   onPlay: () => void,
      *   onInteractionSound: () => void,
      * }} options
      */
-    constructor({ menuLayer, settings, onPlay, onInteractionSound }) {
+    constructor({ menuLayer, settings, progress = null, onPlay, onInteractionSound }) {
         this.menuLayer = menuLayer;
         this.settings = settings;
+        this.progress = progress;
         this.onPlay = onPlay;
         this.onInteractionSound = onInteractionSound;
 
@@ -64,6 +66,7 @@ export class MenuController {
         );
         this._fullscreenStatus = this.menuLayer.querySelector('#setting-fullscreen-status');
         this._fullscreenNote = this.menuLayer.querySelector('#setting-fullscreen-note');
+        this._level1ProgressSummary = this.menuLayer.querySelector('#level-1-progress-summary');
     }
 
     _bindEvents() {
@@ -189,6 +192,26 @@ export class MenuController {
 
         if (screenName === MenuScreen.SETTINGS) {
             this.syncSettingsUI(this.settings.get());
+        } else if (screenName === MenuScreen.LEVEL_SELECT) {
+            this.syncProgressUI();
+        }
+    }
+
+    /**
+     * Displays saved Level 1 completion & best accuracy on the Level Select card.
+     */
+    syncProgressUI() {
+        if (!this._level1ProgressSummary || !this.progress) {
+            return;
+        }
+        const record = this.progress.getLevelProgress();
+        if (record.completed) {
+            const gears = '★'.repeat(record.bestStars) + '☆'.repeat(3 - record.bestStars);
+            this._level1ProgressSummary.textContent =
+                `Completed · Best Accuracy: ${record.bestAccuracy}% · Gears: ${gears}`;
+        } else {
+            this._level1ProgressSummary.textContent =
+                'Trace the escapement crest in the pocketwatch gear chamber.';
         }
     }
 

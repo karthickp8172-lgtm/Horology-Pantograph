@@ -30,6 +30,12 @@
 - **Blueprint System (`src/blueprint.js`)**: Reusable pattern definitions supporting lines, polylines, polygons, circles, and arcs across five blueprint templates, rendering both a miniature reference plate and an enlarged target drawing area.
 - **Tracing & Accuracy (`src/tracing.js`)**: Explicit Draw activation (`Space` or `Draw: Standby/Active` button) prevents accidental drawing while repositioning; records output strokes, calculates segment-based coverage progress and live accuracy percentage, detects missing sections and off-path strokes, and evaluates `LEVEL_COMPLETE` / retry (`GAME_OVER`).
 
+## Phase 05 — Level 1: The First Tick
+
+- **Playable Level 1 (`LEVEL_1_CONFIG`)**: *The First Tick* (Easy) inside the antique pocketwatch gear chamber, requiring `>= 80%` accuracy to synchronize the escapement crest.
+- **Level Flow & States**: Adds `LEVEL_INTRO` pre-play instructions, live objective banner, `PAUSED`, `LEVEL_COMPLETE` (displaying final accuracy, 1–3 mechanical gear stars, `Replay Level`, `Continue`, and `Return to Menu`), and `GAME_OVER` retry state.
+- **Progress Persistence (`src/progress.js`)**: Saves Level 1 completion, best accuracy, best gear stars, and best time in `localStorage` without overwriting prior records on restart.
+
 ## Project Structure
 
 ```text
@@ -47,6 +53,7 @@ Horology Pantograph/
 │   ├── main.js
 │   ├── menu.js
 │   ├── pantograph.js
+│   ├── progress.js
 │   ├── renderer.js
 │   ├── settings.js
 │   ├── state.js

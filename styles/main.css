@@ -99,6 +99,48 @@ body {
     pointer-events: none;
 }
 
+/* Current Objective Pill */
+.hud-objective {
+    position: absolute;
+    top: 3.65rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    max-width: min(92%, 620px);
+    padding: 0.22rem 0.72rem;
+    border-radius: 999px;
+    border: 1px solid rgba(212, 168, 88, 0.34);
+    background: rgba(16, 11, 7, 0.84);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+    transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+.hud-objective.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+}
+
+.objective-tag {
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--brass-bright);
+    flex-shrink: 0;
+}
+
+.objective-text {
+    font-size: clamp(0.66rem, 0.92vw, 0.78rem);
+    color: var(--text-ivory);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .hud-group {
     display: flex;
     flex-direction: column;
@@ -491,9 +533,25 @@ body {
 }
 
 .level-card-info h3 {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
     font-family: var(--font-display);
     font-size: clamp(0.82rem, 1.1vw, 0.96rem);
     color: var(--brass-bright);
+}
+
+.level-diff {
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    border: 1px solid rgba(123, 224, 160, 0.45);
+    background: rgba(24, 58, 38, 0.65);
+    color: #b7f5ce;
+    font-family: var(--font-ui);
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
 }
 
 .level-card-info p {
@@ -685,8 +743,10 @@ body {
 }
 
 .overlay-card {
-    width: min(90%, 460px);
-    padding: clamp(1.1rem, 2.5vw, 1.85rem);
+    width: min(92%, 510px);
+    max-height: calc(100% - 1rem);
+    overflow-y: auto;
+    padding: clamp(1rem, 2.4vw, 1.75rem);
     text-align: center;
     background: linear-gradient(160deg, rgba(35, 24, 15, 0.94) 0%, rgba(16, 11, 7, 0.96) 100%);
     border: 1px solid rgba(233, 197, 118, 0.45);
@@ -695,6 +755,102 @@ body {
         0 20px 50px rgba(0, 0, 0, 0.78),
         0 0 30px var(--gold-glow),
         inset 0 0 0 1px rgba(255, 232, 180, 0.08);
+}
+
+/* Mechanical Gear Stars */
+.gear-stars {
+    margin-top: 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+}
+
+.gear-stars[hidden] {
+    display: none;
+}
+
+.gear-star {
+    width: clamp(32px, 4.5vw, 44px);
+    height: clamp(32px, 4.5vw, 44px);
+    fill: rgba(72, 52, 32, 0.55);
+    stroke: rgba(196, 150, 72, 0.35);
+    stroke-width: 1.4;
+    transition: transform 0.25s ease, fill 0.25s ease, filter 0.25s ease;
+}
+
+.gear-star circle {
+    fill: #17100a;
+    stroke: rgba(212, 168, 88, 0.45);
+    stroke-width: 1.5;
+}
+
+.gear-star.is-earned {
+    fill: #ebca7a;
+    stroke: #fff0c2;
+    filter: drop-shadow(0 0 10px rgba(235, 202, 122, 0.55));
+    transform: scale(1.06);
+}
+
+/* Level 1 Intro Objectives */
+.intro-objectives {
+    margin-top: 0.85rem;
+    padding: 0.75rem 0.95rem 0.75rem 1.85rem;
+    text-align: left;
+    border-radius: 8px;
+    border: 1px solid rgba(212, 168, 88, 0.25);
+    background: rgba(18, 12, 8, 0.75);
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    font-size: clamp(0.75rem, 1vw, 0.86rem);
+    line-height: 1.42;
+    color: var(--text-ivory);
+}
+
+.intro-objectives[hidden] {
+    display: none;
+}
+
+.intro-objectives li::marker {
+    color: var(--brass-bright);
+    font-weight: 700;
+}
+
+/* Performance Stats Row */
+.overlay-stats {
+    margin-top: 0.85rem;
+    display: flex;
+    justify-content: center;
+    gap: 0.65rem;
+}
+
+.overlay-stats[hidden] {
+    display: none;
+}
+
+.stat-pill {
+    min-width: 84px;
+    padding: 0.42rem 0.7rem;
+    border-radius: 7px;
+    border: 1px solid rgba(212, 168, 88, 0.3);
+    background: rgba(18, 12, 8, 0.82);
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+}
+
+.stat-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.stat-value {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--brass-bright);
 }
 
 .overlay-eyebrow {
@@ -999,5 +1155,9 @@ body {
     .dock-btn {
         padding: 0.26rem 0.46rem;
         font-size: 0.62rem;
+    }
+
+    .hud-objective {
+        display: none;
     }
 }

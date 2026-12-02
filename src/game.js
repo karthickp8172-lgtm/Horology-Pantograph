@@ -1,8 +1,8 @@
-import { BLUEPRINT_LIBRARY } from './blueprint.js';
-import { GAME_CONFIG, INPUT_KEYS, PANTOGRAPH_CONFIG } from './config.js';
+import { GAME_CONFIG, INPUT_KEYS, LEVEL_1_CONFIG, PANTOGRAPH_CONFIG } from './config.js';
 import { InputManager } from './input.js';
 import { MenuController, MenuScreen } from './menu.js';
 import { PantographEngine } from './pantograph.js';
+import { calculateGearStars, ProgressManager } from './progress.js';
 import { Renderer } from './renderer.js';
 import { SettingsManager, SoundFeedback } from './settings.js';
 import { GameState, StateManager } from './state.js';
@@ -55,15 +55,17 @@ export class Game {
         this.renderer = new Renderer(canvas);
         this.settings = new SettingsManager(stageElement);
         this.soundFeedback = new SoundFeedback();
+        this.progress = new ProgressManager();
         this.pantograph = new PantographEngine();
         this.tracing = new TracingEngine({ blueprintIndex: 0 });
+        this.lastAwardedStars = 0;
 
         this._isRunning = false;
         this._rafId = null;
         this._lastTimestamp = null;
 
         this.session = {
-            levelName: this.tracing.blueprint.name,
+            levelName: LEVEL_1_CONFIG.name,
             elapsedSeconds: 0,
             score: GAME_CONFIG.initialScore,
             progressPercent: GAME_CONFIG.initialProgress,
@@ -85,7 +87,8 @@ export class Game {
         this.menu = new MenuController({
             menuLayer,
             settings: this.settings,
-            onPlay: () => this.startOrRestartPlay(),
+            progress: this.progress,
+            onPlay: () => this.enterLevelIntro(),
             onInteractionSound: () => this._playUiTick(),
         });
 
@@ -150,18 +153,35 @@ export class Game {
     /**
      * Resets session counters and enters active PLAYING state.
      */
+    /**
+     * Prepares Level 1 and displays the pre-play introduction screen.
+     */
+    enterLevelIntro() {
+        this._resetLevelAttemptState();
+        this.state.setState(GameState.LEVEL_INTRO);
+        this._syncOverlayAndHud();
+    }
+
+    /**
+     * Resets session counters and enters active PLAYING state.
+     * Does not erase saved best results in ProgressManager.
+     */
     startOrRestartPlay() {
+        this._resetLevelAttemptState();
+        this.state.setState(GameState.PLAYING);
+        this._syncOverlayAndHud();
+    }
+
+    _resetLevelAttemptState() {
         this.session.elapsedSeconds = 0;
         this.session.score = GAME_CONFIG.initialScore;
         this.session.progressPercent = GAME_CONFIG.initialProgress;
-        this.session.levelName = this.tracing.blueprint.name;
+        this.session.levelName = LEVEL_1_CONFIG.name;
+        this.lastAwardedStars = 0;
         this.cameraOffset.x = 0;
         this.cameraOffset.y = 0;
         this.pantograph.reset();
-        this.tracing.resetAttempt();
-
-        this.state.setState(GameState.PLAYING);
-        this._syncOverlayAndHud();
+        this.tracing.loadBlueprint(0);
     }
 
     togglePause() {
@@ -218,27 +238,21 @@ export class Game {
         }
     }
 
-    cyclePattern() {
-        if (!this.state.is(GameState.PLAYING)) {
-            return;
-        }
-        this._playUiTick();
-        const nextIndex = (this.tracing.blueprintIndex + 1) % BLUEPRINT_LIBRARY.length;
-        this.tracing.loadBlueprint(nextIndex);
-        this.pantograph.reset();
-        this.session.levelName = this.tracing.blueprint.name;
-        this.session.elapsedSeconds = 0;
-        this.session.progressPercent = 0;
-        this.session.score = 0;
-        this._syncOverlayAndHud();
-    }
-
     _completeBlueprint() {
         this.tracing.setDrawingActive(false);
         this.pantograph.isDragging = false;
         this.session.progressPercent = this.tracing.progressPercent;
         const speedBonus = Math.max(0, Math.round(200 - this.session.elapsedSeconds * 2));
         this.session.score = Math.round(this.tracing.accuracyPercent * 10 + speedBonus);
+
+        this.lastAwardedStars = calculateGearStars(this.tracing.accuracyPercent);
+        this.progress.recordCompletion({
+            levelId: LEVEL_1_CONFIG.id,
+            accuracyPercent: this.tracing.accuracyPercent,
+            stars: this.lastAwardedStars,
+            elapsedSeconds: this.session.elapsedSeconds,
+        });
+
         this.state.setState(GameState.LEVEL_COMPLETE);
     }
 
@@ -336,6 +350,9 @@ export class Game {
         if (this.input.wasKeyPressed(INPUT_KEYS.PAUSE)) {
             if (this.state.is(GameState.MENU)) {
                 this.menu.handleEscape();
+            } else if (this.state.is(GameState.LEVEL_INTRO)) {
+                this._playUiTick();
+                this.state.setState(GameState.MENU);
             } else if (this.state.isAny(GameState.PLAYING, GameState.PAUSED)) {
                 this.togglePause();
             }
@@ -344,6 +361,7 @@ export class Game {
         if (
             this.input.wasKeyPressed(INPUT_KEYS.RESTART) &&
             this.state.isAny(
+                GameState.LEVEL_INTRO,
                 GameState.PLAYING,
                 GameState.PAUSED,
                 GameState.LEVEL_COMPLETE,
@@ -366,6 +384,17 @@ export class Game {
             const isButtonFocused = activeEl instanceof HTMLButtonElement;
             if (
                 this.menu.activeScreen === MenuScreen.MAIN &&
+                !isButtonFocused &&
+                (this.input.wasKeyPressed('Enter') || this.input.wasKeyPressed('Space'))
+            ) {
+                this._playUiTick();
+                this.enterLevelIntro();
+            }
+        } else if (this.state.is(GameState.LEVEL_INTRO)) {
+            this.clockTime += dt * 0.25;
+            const activeEl = document.activeElement;
+            const isButtonFocused = activeEl instanceof HTMLButtonElement;
+            if (
                 !isButtonFocused &&
                 (this.input.wasKeyPressed('Enter') || this.input.wasKeyPressed('Space'))
             ) {
@@ -549,9 +578,22 @@ export class Game {
                 this._playUiTick();
                 if (this.state.is(GameState.PAUSED)) {
                     this.state.setState(GameState.PLAYING);
+                } else if (this.state.is(GameState.LEVEL_COMPLETE)) {
+                    // Continue opens Level Select showing completed progress & future levels
+                    this.state.setState(GameState.MENU);
+                    this.menu.setScreen(MenuScreen.LEVEL_SELECT);
                 } else {
                     this.startOrRestartPlay();
                 }
+            },
+            { signal }
+        );
+
+        this.hud.replayActionBtn?.addEventListener(
+            'click',
+            () => {
+                this._playUiTick();
+                this.startOrRestartPlay();
             },
             { signal }
         );
@@ -600,14 +642,6 @@ export class Game {
             },
             { signal }
         );
-        this.hud.cyclePatternBtn?.addEventListener(
-            'click',
-            () => {
-                this.cyclePattern();
-                this.hud.cyclePatternBtn?.blur();
-            },
-            { signal }
-        );
     }
 
     _syncTracingUI() {
@@ -620,7 +654,7 @@ export class Game {
             score,
             drawToggleBtn,
             drawStatusLabel,
-            cyclePatternBtn,
+            objectiveText,
         } = this.hud;
 
         const acc = this.tracing.accuracyPercent;
@@ -660,9 +694,23 @@ export class Game {
                 ? 'Draw: Active'
                 : 'Draw: Standby';
         }
-        if (cyclePatternBtn) {
-            cyclePatternBtn.textContent =
-                `Pattern ${this.tracing.blueprintIndex + 1}/${BLUEPRINT_LIBRARY.length}`;
+        if (objectiveText) {
+            if (this.tracing.totalUserPoints === 0) {
+                objectiveText.textContent =
+                    'Trace the miniature blueprint onto the target dial (≥ 80% accuracy).';
+            } else if (this.tracing.drawingActive) {
+                objectiveText.textContent =
+                    `Tracing active — ${prog}% covered (${acc}% accuracy).`;
+            } else if (prog >= 88 && acc < LEVEL_1_CONFIG.requiredAccuracy) {
+                objectiveText.textContent =
+                    `Accuracy ${acc}% is below ${LEVEL_1_CONFIG.requiredAccuracy}% — clear or retry for a cleaner trace.`;
+            } else if (prog >= 88) {
+                objectiveText.textContent =
+                    'Blueprint covered — click Check Trace or press Enter to complete!';
+            } else {
+                objectiveText.textContent =
+                    `Repositioning (${prog}% traced, ${acc}% accuracy) — press Space to draw.`;
+            }
         }
     }
 
@@ -697,6 +745,7 @@ export class Game {
 
         const {
             hudBar,
+            objectiveBanner,
             tracingDock,
             levelName,
             pauseBtn,
@@ -705,17 +754,28 @@ export class Game {
             overlayEyebrow,
             overlayTitle,
             overlaySubtitle,
+            overlayStars,
+            overlayIntroList,
+            overlayStats,
+            statAccuracy,
+            statBestAccuracy,
+            statTime,
             primaryActionBtn,
+            replayActionBtn,
             secondaryActionBtn,
             stateBadge,
         } = this.hud;
 
         const isMenu = this.state.is(GameState.MENU);
         const isLoading = this.state.is(GameState.LOADING);
+        const isIntro = this.state.is(GameState.LEVEL_INTRO);
         const isPlaying = this.state.is(GameState.PLAYING);
 
         if (hudBar) {
-            hudBar.classList.toggle('is-hidden', isMenu || isLoading);
+            hudBar.classList.toggle('is-hidden', isMenu || isLoading || isIntro);
+        }
+        if (objectiveBanner) {
+            objectiveBanner.classList.toggle('is-hidden', !isPlaying);
         }
         if (tracingDock) {
             tracingDock.classList.toggle('is-hidden', !isPlaying);
@@ -736,19 +796,47 @@ export class Game {
             pauseBtn.textContent = this.state.is(GameState.PAUSED) ? 'Resume' : 'Pause';
         }
         if (restartBtn) {
-            restartBtn.disabled = isLoading;
+            restartBtn.disabled = isLoading || isIntro;
         }
 
         if (!overlay) {
             return;
         }
 
-        if (this.state.is(GameState.PLAYING) || isMenu) {
+        if (isPlaying || isMenu) {
             overlay.classList.add('is-hidden');
             return;
         }
 
         overlay.classList.remove('is-hidden');
+
+        const isComplete = this.state.is(GameState.LEVEL_COMPLETE);
+        const isFailed = this.state.is(GameState.GAME_OVER);
+        const savedRecord = this.progress.getLevelProgress(LEVEL_1_CONFIG.id);
+
+        if (overlayStars) {
+            overlayStars.hidden = !isComplete;
+            const starNodes = overlayStars.querySelectorAll('.gear-star');
+            for (const starEl of starNodes) {
+                const idx = Number(starEl.getAttribute('data-star') || 0);
+                starEl.classList.toggle('is-earned', isComplete && idx <= this.lastAwardedStars);
+            }
+        }
+        if (overlayIntroList) {
+            overlayIntroList.hidden = !isIntro;
+        }
+        if (overlayStats) {
+            overlayStats.hidden = !(isComplete || isFailed);
+            if (statAccuracy) {
+                statAccuracy.textContent = `${this.tracing.accuracyPercent}%`;
+            }
+            if (statBestAccuracy) {
+                statBestAccuracy.textContent = `${savedRecord.bestAccuracy}%`;
+            }
+            if (statTime) {
+                statTime.textContent = formatTimer(this.session.elapsedSeconds);
+            }
+        }
 
         const configs = {
             [GameState.LOADING]: {
@@ -757,30 +845,45 @@ export class Game {
                 subtitle: 'Winding mainspring and inspecting brass clockwork...',
                 primaryText: '',
                 showPrimary: false,
+                showReplay: false,
                 showSecondary: false,
+            },
+            [GameState.LEVEL_INTRO]: {
+                eyebrow: `Level ${LEVEL_1_CONFIG.number} · ${LEVEL_1_CONFIG.difficulty}`,
+                title: LEVEL_1_CONFIG.shortName.toUpperCase(),
+                subtitle: savedRecord.completed
+                    ? `Antique Pocketwatch Gear Chamber · Personal Best: ${savedRecord.bestAccuracy}% (${savedRecord.bestStars}/3 Gears)`
+                    : 'Antique Pocketwatch Gear Chamber · Synchronize the escapement crest.',
+                primaryText: 'Begin Level 1',
+                showPrimary: true,
+                showReplay: false,
+                showSecondary: true,
             },
             [GameState.PAUSED]: {
                 eyebrow: 'Escapement Halted',
                 title: 'Movement Paused',
-                subtitle: 'Press Escape or Resume to restart the watch mechanism.',
+                subtitle: 'Press Escape or Resume to continue tracing.',
                 primaryText: 'Resume',
                 showPrimary: true,
+                showReplay: false,
                 showSecondary: true,
             },
             [GameState.LEVEL_COMPLETE]: {
-                eyebrow: 'Blueprint Synchronized',
-                title: 'Tracing Complete',
-                subtitle: `Precision ${this.tracing.accuracyPercent}% · Coverage ${this.tracing.progressPercent}% achieved.`,
-                primaryText: 'Trace Again',
+                eyebrow: 'Level 1 Synchronized',
+                title: 'LEVEL COMPLETE',
+                subtitle: `Earned ${this.lastAwardedStars} of 3 Mechanical Gears! Continue opens Level Select for future chambers.`,
+                primaryText: 'Continue',
                 showPrimary: true,
+                showReplay: true,
                 showSecondary: true,
             },
             [GameState.GAME_OVER]: {
                 eyebrow: 'Calibration Incomplete',
-                title: 'Attempt Failed',
+                title: 'Level Failed',
                 subtitle: this._formatFailureReason(),
-                primaryText: 'Retry Trace',
+                primaryText: 'Retry Level',
                 showPrimary: true,
+                showReplay: false,
                 showSecondary: true,
             },
         };
@@ -792,6 +895,9 @@ export class Game {
         if (primaryActionBtn) {
             primaryActionBtn.hidden = !view.showPrimary;
             primaryActionBtn.textContent = view.primaryText;
+        }
+        if (replayActionBtn) {
+            replayActionBtn.hidden = !view.showReplay;
         }
         if (secondaryActionBtn) {
             secondaryActionBtn.hidden = !view.showSecondary;

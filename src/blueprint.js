@@ -8,10 +8,10 @@ import { BLUEPRINT_CONFIG, PANTOGRAPH_CONFIG } from './config.js';
  */
 export const BLUEPRINT_LIBRARY = Object.freeze([
     {
-        id: 'calibration-escapement-crest',
-        name: 'Calibration I — Escapement Crest',
+        id: 'level-1-the-first-tick',
+        name: 'Level 1 — The First Tick',
         recommendedScale: 2.0,
-        requiredAccuracy: 75,
+        requiredAccuracy: 80,
         shapes: [
             {
                 type: 'polygon',

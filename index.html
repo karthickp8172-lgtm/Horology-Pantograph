@@ -15,8 +15,8 @@
             <!-- Gameplay HUD (shown during active gameplay / pause / end states) -->
             <header class="hud is-hidden" id="hud" aria-label="Game Heads-Up Display">
                 <div class="hud-group hud-level">
-                    <span class="hud-label">Caliber</span>
-                    <span class="hud-value" id="hud-level-name">Caliber I — Escapement Chamber</span>
+                    <span class="hud-label">Level 1 · Easy</span>
+                    <span class="hud-value" id="hud-level-name">Level 1 — The First Tick</span>
                 </div>
 
                 <div class="hud-metrics">
@@ -68,6 +68,12 @@
                 </div>
             </header>
 
+            <!-- Current Objective Pill (shown during PLAYING) -->
+            <div class="hud-objective is-hidden" id="hud-objective-banner" aria-live="polite">
+                <span class="objective-tag">Objective</span>
+                <span class="objective-text" id="hud-objective-text">Trace the miniature blueprint onto the target dial (≥ 80% accuracy).</span>
+            </div>
+
             <!-- Phase 02 Main Menu & Sub-Screens -->
             <section class="menu-layer is-hidden" id="menu-layer" aria-label="Main Menu" aria-hidden="true">
                 <div class="menu-panel">
@@ -101,33 +107,33 @@
                         </nav>
                     </div>
 
-                    <!-- Level Select Placeholder Screen -->
+                    <!-- Level Select Screen -->
                     <div class="menu-screen" data-menu-screen="LEVEL_SELECT" hidden>
                         <p class="subscreen-eyebrow">Chronometer Chambers</p>
                         <h2 class="subscreen-title">LEVEL SELECT</h2>
                         <div class="level-list">
                             <article class="level-card level-card-ready">
                                 <div class="level-card-info">
-                                    <h3>Caliber I — Escapement Chamber</h3>
-                                    <p>Enter the pocketwatch interior foundation.</p>
+                                    <h3>Level 1 — The First Tick <span class="level-diff">Easy</span></h3>
+                                    <p id="level-1-progress-summary">Trace the escapement crest in the pocketwatch gear chamber.</p>
                                 </div>
                                 <button type="button" class="primary-btn level-launch-btn" id="level-select-play-1" data-menu-action="play">
-                                    Enter
+                                    Play
                                 </button>
                             </article>
                             <article class="level-card level-card-locked" aria-disabled="true">
                                 <div class="level-card-info">
-                                    <h3>Caliber II — Mainspring Vault</h3>
-                                    <p>Pantograph linkage puzzles arrive in upcoming phases.</p>
+                                    <h3>Level 2 — Mainspring Vault</h3>
+                                    <p>Locked for future development phases.</p>
                                 </div>
-                                <span class="level-badge">Placeholder</span>
+                                <span class="level-badge">Coming Later</span>
                             </article>
                             <article class="level-card level-card-locked" aria-disabled="true">
                                 <div class="level-card-info">
-                                    <h3>Caliber III — Tourbillon Gallery</h3>
-                                    <p>Precision wall-scaling challenges arrive in upcoming phases.</p>
+                                    <h3>Level 3 — Tourbillon Gallery</h3>
+                                    <p>Locked for future development phases.</p>
                                 </div>
-                                <span class="level-badge">Placeholder</span>
+                                <span class="level-badge">Coming Later</span>
                             </article>
                         </div>
                         <div class="subscreen-footer">
@@ -214,14 +220,56 @@
                 </div>
             </section>
 
-            <!-- State Overlay Foundation (LOADING / PAUSED / LEVEL_COMPLETE / GAME_OVER) -->
+            <!-- State Overlay (LOADING / LEVEL_INTRO / PAUSED / LEVEL_COMPLETE / GAME_OVER) -->
             <div class="state-overlay" id="state-overlay" role="dialog" aria-modal="false" aria-labelledby="overlay-title">
                 <div class="overlay-card">
                     <p class="overlay-eyebrow" id="overlay-eyebrow">Chronometer Movement</p>
                     <h2 class="overlay-title" id="overlay-title">Horology Pantograph</h2>
+
+                    <!-- Mechanical Gear Stars (LEVEL_COMPLETE) -->
+                    <div class="gear-stars" id="overlay-stars" aria-label="Level Rating" hidden>
+                        <svg class="gear-star" data-star="1" viewBox="0 0 40 40" aria-hidden="true">
+                            <path d="M20 3l3.2 4.1 5.1-1.1 0.6 5.2 4.8 2-2.2 4.7 2.2 4.7-4.8 2-0.6 5.2-5.1-1.1L20 37l-3.2-4.1-5.1 1.1-0.6-5.2-4.8-2 2.2-4.7-2.2-4.7 4.8-2 0.6-5.2 5.1 1.1z"/>
+                            <circle cx="20" cy="20" r="6.5"/>
+                        </svg>
+                        <svg class="gear-star" data-star="2" viewBox="0 0 40 40" aria-hidden="true">
+                            <path d="M20 3l3.2 4.1 5.1-1.1 0.6 5.2 4.8 2-2.2 4.7 2.2 4.7-4.8 2-0.6 5.2-5.1-1.1L20 37l-3.2-4.1-5.1 1.1-0.6-5.2-4.8-2 2.2-4.7-2.2-4.7 4.8-2 0.6-5.2 5.1 1.1z"/>
+                            <circle cx="20" cy="20" r="6.5"/>
+                        </svg>
+                        <svg class="gear-star" data-star="3" viewBox="0 0 40 40" aria-hidden="true">
+                            <path d="M20 3l3.2 4.1 5.1-1.1 0.6 5.2 4.8 2-2.2 4.7 2.2 4.7-4.8 2-0.6 5.2-5.1-1.1L20 37l-3.2-4.1-5.1 1.1-0.6-5.2-4.8-2 2.2-4.7-2.2-4.7 4.8-2 0.6-5.2 5.1 1.1z"/>
+                            <circle cx="20" cy="20" r="6.5"/>
+                        </svg>
+                    </div>
+
                     <p class="overlay-subtitle" id="overlay-subtitle">Initializing escapement &amp; brass assembly...</p>
+
+                    <!-- Level 1 Introduction Steps (LEVEL_INTRO) -->
+                    <ol class="intro-objectives" id="overlay-intro-list" hidden>
+                        <li>Drag the brass <strong>INPUT</strong> handle (or use <strong>Arrow / WASD</strong> keys) to steer the pantograph arms.</li>
+                        <li>Press <strong>Space</strong> (or click <strong>Draw: Standby</strong>) to begin tracing the miniature blueprint onto the target dial.</li>
+                        <li>Pause drawing anytime to reposition without stray lines, then reach <strong>80% accuracy</strong> to finish.</li>
+                    </ol>
+
+                    <!-- Performance Summary (LEVEL_COMPLETE / GAME_OVER) -->
+                    <div class="overlay-stats" id="overlay-stats" hidden>
+                        <div class="stat-pill">
+                            <span class="stat-label">Accuracy</span>
+                            <span class="stat-value hud-mono" id="stat-accuracy">0%</span>
+                        </div>
+                        <div class="stat-pill">
+                            <span class="stat-label">Best</span>
+                            <span class="stat-value hud-mono" id="stat-best-accuracy">0%</span>
+                        </div>
+                        <div class="stat-pill">
+                            <span class="stat-label">Time</span>
+                            <span class="stat-value hud-mono" id="stat-time">00:00.0</span>
+                        </div>
+                    </div>
+
                     <div class="overlay-actions" id="overlay-actions">
                         <button type="button" class="primary-btn" id="btn-primary-action">Resume</button>
+                        <button type="button" class="secondary-btn" id="btn-replay-action" hidden>Replay Level</button>
                         <button type="button" class="secondary-btn" id="btn-secondary-action" hidden>Return to Menu</button>
                     </div>
                     <p class="overlay-hints" id="overlay-hints">
@@ -235,7 +283,7 @@
                 </div>
             </div>
 
-            <!-- Phase 04 Blueprint Tracing Control Dock (shown during PLAYING) -->
+            <!-- Blueprint Tracing Control Dock (shown during PLAYING) -->
             <div class="tracing-dock is-hidden" id="tracing-dock" aria-label="Blueprint Tracing Controls">
                 <button type="button" class="dock-btn dock-draw-btn" id="btn-draw-toggle" aria-pressed="false" title="Toggle Drawing (Space)">
                     <span class="draw-dot" aria-hidden="true"></span>
@@ -246,9 +294,6 @@
                 </button>
                 <button type="button" class="dock-btn dock-check-btn" id="btn-check-trace" title="Evaluate Blueprint (Enter)">
                     Check Trace
-                </button>
-                <button type="button" class="dock-btn" id="btn-cycle-pattern" title="Switch Blueprint Pattern">
-                    Pattern 1/5
                 </button>
             </div>
 

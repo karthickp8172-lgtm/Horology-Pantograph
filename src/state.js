@@ -6,6 +6,7 @@
 export const GameState = Object.freeze({
     LOADING: 'LOADING',
     MENU: 'MENU',
+    LEVEL_INTRO: 'LEVEL_INTRO',
     PLAYING: 'PLAYING',
     PAUSED: 'PAUSED',
     LEVEL_COMPLETE: 'LEVEL_COMPLETE',
