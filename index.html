@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="description" content="Horology Pantograph — A 2D mechanical physics puzzle set inside an antique pocketwatch.">
+    <meta name="description" content="Horology Pantograph — The Art of Mechanical Precision. A 2D mechanical physics puzzle set inside an antique pocketwatch.">
     <title>Horology Pantograph</title>
     <link rel="stylesheet" href="styles/main.css">
 </head>
@@ -12,8 +12,8 @@
         <section class="game-stage" id="game-stage" aria-label="Horology Pantograph Viewport">
             <canvas id="game-canvas" aria-label="Pocketwatch interior canvas"></canvas>
 
-            <!-- HUD Foundation -->
-            <header class="hud" id="hud" aria-label="Game Heads-Up Display">
+            <!-- Gameplay HUD (shown during active gameplay / pause / end states) -->
+            <header class="hud is-hidden" id="hud" aria-label="Game Heads-Up Display">
                 <div class="hud-group hud-level">
                     <span class="hud-label">Caliber</span>
                     <span class="hud-value" id="hud-level-name">Caliber I — Escapement Chamber</span>
@@ -54,14 +54,160 @@
                 </div>
             </header>
 
-            <!-- State Overlay Foundation -->
+            <!-- Phase 02 Main Menu & Sub-Screens -->
+            <section class="menu-layer is-hidden" id="menu-layer" aria-label="Main Menu" aria-hidden="true">
+                <div class="menu-panel">
+                    <!-- Main Menu Screen -->
+                    <div class="menu-screen is-active" data-menu-screen="MAIN">
+                        <div class="menu-crest" aria-hidden="true">
+                            <span class="crest-line"></span>
+                            <span class="crest-gem"></span>
+                            <span class="crest-line"></span>
+                        </div>
+                        <h1 class="menu-title">HOROLOGY PANTOGRAPH</h1>
+                        <p class="menu-subtitle">THE ART OF MECHANICAL PRECISION</p>
+
+                        <nav class="menu-nav" aria-label="Primary Navigation">
+                            <button type="button" class="menu-btn menu-btn-primary" id="menu-btn-play" data-menu-action="play">
+                                <span class="menu-btn-ornament" aria-hidden="true">&#9670;</span>
+                                <span>PLAY</span>
+                            </button>
+                            <button type="button" class="menu-btn" id="menu-btn-level-select" data-menu-action="navigate" data-menu-target="LEVEL_SELECT">
+                                <span>LEVEL SELECT</span>
+                            </button>
+                            <button type="button" class="menu-btn" id="menu-btn-how-to-play" data-menu-action="navigate" data-menu-target="HOW_TO_PLAY">
+                                <span>HOW TO PLAY</span>
+                            </button>
+                            <button type="button" class="menu-btn" id="menu-btn-settings" data-menu-action="navigate" data-menu-target="SETTINGS">
+                                <span>SETTINGS</span>
+                            </button>
+                            <button type="button" class="menu-btn" id="menu-btn-credits" data-menu-action="navigate" data-menu-target="CREDITS">
+                                <span>CREDITS</span>
+                            </button>
+                        </nav>
+                    </div>
+
+                    <!-- Level Select Placeholder Screen -->
+                    <div class="menu-screen" data-menu-screen="LEVEL_SELECT" hidden>
+                        <p class="subscreen-eyebrow">Chronometer Chambers</p>
+                        <h2 class="subscreen-title">LEVEL SELECT</h2>
+                        <div class="level-list">
+                            <article class="level-card level-card-ready">
+                                <div class="level-card-info">
+                                    <h3>Caliber I — Escapement Chamber</h3>
+                                    <p>Enter the pocketwatch interior foundation.</p>
+                                </div>
+                                <button type="button" class="primary-btn level-launch-btn" id="level-select-play-1" data-menu-action="play">
+                                    Enter
+                                </button>
+                            </article>
+                            <article class="level-card level-card-locked" aria-disabled="true">
+                                <div class="level-card-info">
+                                    <h3>Caliber II — Mainspring Vault</h3>
+                                    <p>Pantograph linkage puzzles arrive in upcoming phases.</p>
+                                </div>
+                                <span class="level-badge">Placeholder</span>
+                            </article>
+                            <article class="level-card level-card-locked" aria-disabled="true">
+                                <div class="level-card-info">
+                                    <h3>Caliber III — Tourbillon Gallery</h3>
+                                    <p>Precision wall-scaling challenges arrive in upcoming phases.</p>
+                                </div>
+                                <span class="level-badge">Placeholder</span>
+                            </article>
+                        </div>
+                        <div class="subscreen-footer">
+                            <button type="button" class="secondary-btn" id="btn-back-level-select" data-menu-action="navigate" data-menu-target="MAIN">
+                                Return to Main Menu
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- How To Play Screen -->
+                    <div class="menu-screen" data-menu-screen="HOW_TO_PLAY" hidden>
+                        <p class="subscreen-eyebrow">Horologist Field Guide</p>
+                        <h2 class="subscreen-title">HOW TO PLAY</h2>
+                        <ol class="instruction-list">
+                            <li>Control mechanical linkages.</li>
+                            <li>Scale miniature blueprints.</li>
+                            <li>Trace patterns onto giant walls.</li>
+                            <li>Avoid dangerous mechanical obstacles.</li>
+                            <li>Complete puzzles before environmental hazards become dangerous.</li>
+                        </ol>
+                        <div class="subscreen-footer">
+                            <button type="button" class="secondary-btn" id="btn-back-how-to-play" data-menu-action="navigate" data-menu-target="MAIN">
+                                Return to Main Menu
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Settings Screen -->
+                    <div class="menu-screen" data-menu-screen="SETTINGS" hidden>
+                        <p class="subscreen-eyebrow">Workshop Calibration</p>
+                        <h2 class="subscreen-title">SETTINGS</h2>
+                        <div class="settings-form">
+                            <div class="setting-row">
+                                <div class="setting-header">
+                                    <label for="setting-music-volume">Music Volume</label>
+                                    <span class="setting-value hud-mono" id="setting-music-value">70%</span>
+                                </div>
+                                <input type="range" id="setting-music-volume" min="0" max="100" step="1" value="70" class="brass-slider">
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-header">
+                                    <label for="setting-sfx-volume">Sound Effects Volume</label>
+                                    <span class="setting-value hud-mono" id="setting-sfx-value">80%</span>
+                                </div>
+                                <input type="range" id="setting-sfx-volume" min="0" max="100" step="1" value="80" class="brass-slider">
+                            </div>
+
+                            <div class="setting-row setting-toggle-row">
+                                <span>Fullscreen Display</span>
+                                <button type="button" class="secondary-btn toggle-btn" id="setting-fullscreen-btn" data-menu-action="toggle-fullscreen" aria-pressed="false">
+                                    <span id="setting-fullscreen-status">Off</span>
+                                </button>
+                            </div>
+                            <p class="setting-note" id="setting-fullscreen-note" role="status" aria-live="polite"></p>
+                        </div>
+                        <div class="subscreen-footer">
+                            <button type="button" class="secondary-btn" id="btn-back-settings" data-menu-action="navigate" data-menu-target="MAIN">
+                                Return to Main Menu
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Credits Screen -->
+                    <div class="menu-screen" data-menu-screen="CREDITS" hidden>
+                        <p class="subscreen-eyebrow">Chronometer Ledger</p>
+                        <h2 class="subscreen-title">CREDITS</h2>
+                        <div class="credits-body">
+                            <p class="credits-game-name">Horology Pantograph</p>
+                            <p class="credits-description">
+                                A 2D mechanical physics puzzle set inside an antique brass pocketwatch,
+                                where precision linkages scale miniature blueprints onto monumental chamber walls.
+                            </p>
+                            <p class="credits-tech">
+                                Crafted with HTML5, CSS3, Vanilla JavaScript, and HTML5 Canvas.
+                            </p>
+                        </div>
+                        <div class="subscreen-footer">
+                            <button type="button" class="secondary-btn" id="btn-back-credits" data-menu-action="navigate" data-menu-target="MAIN">
+                                Return to Main Menu
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- State Overlay Foundation (LOADING / PAUSED / LEVEL_COMPLETE / GAME_OVER) -->
             <div class="state-overlay" id="state-overlay" role="dialog" aria-modal="false" aria-labelledby="overlay-title">
                 <div class="overlay-card">
                     <p class="overlay-eyebrow" id="overlay-eyebrow">Chronometer Movement</p>
-                    <h1 class="overlay-title" id="overlay-title">Horology Pantograph</h1>
+                    <h2 class="overlay-title" id="overlay-title">Horology Pantograph</h2>
                     <p class="overlay-subtitle" id="overlay-subtitle">Initializing escapement &amp; brass assembly...</p>
                     <div class="overlay-actions" id="overlay-actions">
-                        <button type="button" class="primary-btn" id="btn-primary-action">Enter Workshop</button>
+                        <button type="button" class="primary-btn" id="btn-primary-action">Resume</button>
                         <button type="button" class="secondary-btn" id="btn-secondary-action" hidden>Return to Menu</button>
                     </div>
                     <p class="overlay-hints" id="overlay-hints">

@@ -1,12 +1,12 @@
 /**
  * Central configuration and visual constants for Horology Pantograph.
- * Phase 01 establishes the logical canvas space, timing guards, palette,
- * decorative pocketwatch interior geometry, and input mappings.
+ * Preserves Phase 01 logical canvas geometry and adds Phase 02 menu,
+ * clock-hand, and persisted settings definitions.
  */
 
 export const GAME_CONFIG = Object.freeze({
     title: 'Horology Pantograph',
-    subtitle: 'Phase 01 · Pocketwatch Foundation',
+    subtitle: 'The Art of Mechanical Precision',
     logicalWidth: 1280,
     logicalHeight: 720,
     maxDeltaSeconds: 0.05,
@@ -16,6 +16,56 @@ export const GAME_CONFIG = Object.freeze({
     initialScore: 0,
     initialProgress: 0,
     totalObjectives: 0,
+});
+
+export const SETTINGS_CONFIG = Object.freeze({
+    storageKey: 'horology_pantograph_settings_v1',
+    defaults: Object.freeze({
+        musicVolume: 70,
+        sfxVolume: 80,
+        fullscreen: false,
+    }),
+});
+
+export const MENU_CONFIG = Object.freeze({
+    title: 'HOROLOGY PANTOGRAPH',
+    subtitle: 'THE ART OF MECHANICAL PRECISION',
+    howToPlaySteps: Object.freeze([
+        'Control mechanical linkages.',
+        'Scale miniature blueprints.',
+        'Trace patterns onto giant walls.',
+        'Avoid dangerous mechanical obstacles.',
+        'Complete puzzles before environmental hazards become dangerous.',
+    ]),
+    levelPlaceholders: Object.freeze([
+        {
+            id: 'caliber-1',
+            name: 'Caliber I — Escapement Chamber',
+            badge: 'Playable Entry',
+            description: 'Enter the brass pocketwatch foundation chamber.',
+            unlocked: true,
+        },
+        {
+            id: 'caliber-2',
+            name: 'Caliber II — Mainspring Vault',
+            badge: 'Coming Later',
+            description: 'Pantograph linkage puzzles arrive in upcoming phases.',
+            unlocked: false,
+        },
+        {
+            id: 'caliber-3',
+            name: 'Caliber III — Tourbillon Gallery',
+            badge: 'Coming Later',
+            description: 'High-precision blueprint scaling arrives in upcoming phases.',
+            unlocked: false,
+        },
+    ]),
+    credits: Object.freeze({
+        title: 'Horology Pantograph',
+        description:
+            'A 2D mechanical physics puzzle set inside an antique brass pocketwatch, where precision linkages scale miniature blueprints onto monumental chamber walls.',
+        technology: 'Built with HTML5, CSS3, Vanilla JavaScript, and HTML5 Canvas.',
+    }),
 });
 
 export const PALETTE = Object.freeze({
@@ -62,6 +112,14 @@ export const WATCH_LAYOUT = Object.freeze({
     chapterRingOuter: 236,
     chapterRingInner: 214,
     movementRadius: 210,
+    clockHands: Object.freeze({
+        hourLength: 108,
+        minuteLength: 162,
+        secondLength: 194,
+        secondTail: 36,
+        /** Classic 10:10 watchmaker display offset in seconds */
+        initialTimeOffsetSeconds: 10 * 3600 + 10 * 60 + 25,
+    }),
     gears: Object.freeze([
         {
             id: 'mainspring-barrel',

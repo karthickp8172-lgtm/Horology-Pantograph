@@ -1,18 +1,22 @@
 import { GAME_CONFIG, INPUT_KEYS } from './config.js';
 import { InputManager } from './input.js';
+import { MenuController, MenuScreen } from './menu.js';
 import { Renderer } from './renderer.js';
+import { SettingsManager, SoundFeedback } from './settings.js';
 import { GameState, StateManager } from './state.js';
 
 /**
- * Coordinates the main animation loop, state transitions, input actions,
- * viewport resizing, tab visibility safety, and HUD updates.
+ * Coordinates the main animation loop, state transitions, menu navigation,
+ * persisted settings, input actions, viewport resizing, and HUD updates.
  */
 export class Game {
     /**
      * @param {{
      *   canvas: HTMLCanvasElement,
      *   stageElement?: HTMLElement | null,
+     *   menuLayer?: HTMLElement | null,
      *   hudElements: {
+     *     hudBar?: HTMLElement | null,
      *     levelName: HTMLElement | null,
      *     timer: HTMLElement | null,
      *     score: HTMLElement | null,
@@ -34,7 +38,7 @@ export class Game {
      *   }
      * }} dependencies
      */
-    constructor({ canvas, stageElement = null, hudElements }) {
+    constructor({ canvas, stageElement = null, menuLayer = null, hudElements }) {
         this.canvas = canvas;
         this.stageElement = stageElement;
         this.hud = hudElements;
@@ -42,6 +46,8 @@ export class Game {
         this.state = new StateManager(GameState.LOADING);
         this.input = new InputManager(canvas);
         this.renderer = new Renderer(canvas);
+        this.settings = new SettingsManager(stageElement);
+        this.soundFeedback = new SoundFeedback();
 
         this._isRunning = false;
         this._rafId = null;
@@ -60,12 +66,22 @@ export class Game {
         this.cameraOffset = { x: 0, y: 0 };
 
         this._resizeObserver = null;
+        this._uiAbortController = null;
+        this._unsubscribeState = null;
+
         this._onFrame = this._frame.bind(this);
         this._onResize = this._handleResize.bind(this);
         this._onVisibilityChange = this._handleVisibilityChange.bind(this);
 
+        this.menu = new MenuController({
+            menuLayer,
+            settings: this.settings,
+            onPlay: () => this.startOrRestartPlay(),
+            onInteractionSound: () => this._playUiTick(),
+        });
+
         this._bindUI();
-        this.state.onChange(() => this._syncOverlayAndHud());
+        this._unsubscribeState = this.state.onChange(() => this._syncOverlayAndHud());
     }
 
     /**
@@ -94,12 +110,24 @@ export class Game {
     }
 
     /**
-     * Stops the animation loop and removes listeners cleanly.
+     * Stops the animation loop and cleans up all event listeners and subsystems.
      */
     destroy() {
         this._isRunning = false;
         this._cancelPendingFrame();
         this.input.detach();
+        this.menu.destroy();
+        this.settings.destroy();
+        this.soundFeedback.destroy();
+
+        if (this._uiAbortController) {
+            this._uiAbortController.abort();
+            this._uiAbortController = null;
+        }
+        if (this._unsubscribeState) {
+            this._unsubscribeState();
+            this._unsubscribeState = null;
+        }
 
         window.removeEventListener('resize', this._onResize);
         document.removeEventListener('visibilitychange', this._onVisibilityChange);
@@ -135,6 +163,13 @@ export class Game {
     toggleMute() {
         this.session.muted = !this.session.muted;
         this._syncMuteUI();
+    }
+
+    _playUiTick() {
+        this.soundFeedback.playClick({
+            muted: this.session.muted,
+            sfxVolume: this.settings.get().sfxVolume,
+        });
     }
 
     /**
@@ -194,7 +229,9 @@ export class Game {
         }
 
         if (this.input.wasKeyPressed(INPUT_KEYS.PAUSE)) {
-            if (this.state.isAny(GameState.PLAYING, GameState.PAUSED)) {
+            if (this.state.is(GameState.MENU)) {
+                this.menu.handleEscape();
+            } else if (this.state.isAny(GameState.PLAYING, GameState.PAUSED)) {
                 this.togglePause();
             }
         }
@@ -220,7 +257,14 @@ export class Game {
             }
         } else if (this.state.is(GameState.MENU)) {
             this.clockTime += dt * 0.35;
-            if (this.input.wasKeyPressed('Enter') || this.input.wasKeyPressed('Space')) {
+            const activeEl = document.activeElement;
+            const isButtonFocused = activeEl instanceof HTMLButtonElement;
+            if (
+                this.menu.activeScreen === MenuScreen.MAIN &&
+                !isButtonFocused &&
+                (this.input.wasKeyPressed('Enter') || this.input.wasKeyPressed('Space'))
+            ) {
+                this._playUiTick();
                 this.startOrRestartPlay();
             }
         } else if (this.state.is(GameState.PLAYING)) {
@@ -249,7 +293,6 @@ export class Game {
 
     /**
      * Subtle frame-independent inspection nudge driven by arrow keys.
-     * Demonstrates Phase 01 directional input without pantograph physics.
      * @param {number} dt
      */
     _updateCameraInspection(dt) {
@@ -284,25 +327,57 @@ export class Game {
     }
 
     _bindUI() {
-        this.hud.muteBtn?.addEventListener('click', () => this.toggleMute());
-        this.hud.restartBtn?.addEventListener('click', () => {
-            if (!this.state.is(GameState.LOADING)) {
-                this.startOrRestartPlay();
-            }
-        });
-        this.hud.pauseBtn?.addEventListener('click', () => this.togglePause());
+        this._uiAbortController = new AbortController();
+        const { signal } = this._uiAbortController;
 
-        this.hud.primaryActionBtn?.addEventListener('click', () => {
-            if (this.state.is(GameState.PAUSED)) {
-                this.state.setState(GameState.PLAYING);
-            } else {
-                this.startOrRestartPlay();
-            }
-        });
+        this.hud.muteBtn?.addEventListener(
+            'click',
+            () => {
+                this.toggleMute();
+                this._playUiTick();
+            },
+            { signal }
+        );
+        this.hud.restartBtn?.addEventListener(
+            'click',
+            () => {
+                if (!this.state.is(GameState.LOADING)) {
+                    this._playUiTick();
+                    this.startOrRestartPlay();
+                }
+            },
+            { signal }
+        );
+        this.hud.pauseBtn?.addEventListener(
+            'click',
+            () => {
+                this._playUiTick();
+                this.togglePause();
+            },
+            { signal }
+        );
 
-        this.hud.secondaryActionBtn?.addEventListener('click', () => {
-            this.state.setState(GameState.MENU);
-        });
+        this.hud.primaryActionBtn?.addEventListener(
+            'click',
+            () => {
+                this._playUiTick();
+                if (this.state.is(GameState.PAUSED)) {
+                    this.state.setState(GameState.PLAYING);
+                } else {
+                    this.startOrRestartPlay();
+                }
+            },
+            { signal }
+        );
+
+        this.hud.secondaryActionBtn?.addEventListener(
+            'click',
+            () => {
+                this._playUiTick();
+                this.state.setState(GameState.MENU);
+            },
+            { signal }
+        );
     }
 
     _syncMuteUI() {
@@ -320,6 +395,7 @@ export class Game {
         this._updateLiveTelemetry();
 
         const {
+            hudBar,
             levelName,
             score,
             progressLabel,
@@ -335,6 +411,15 @@ export class Game {
             secondaryActionBtn,
             stateBadge,
         } = this.hud;
+
+        const isMenu = this.state.is(GameState.MENU);
+        const isLoading = this.state.is(GameState.LOADING);
+
+        if (hudBar) {
+            hudBar.classList.toggle('is-hidden', isMenu || isLoading);
+        }
+
+        this.menu.setVisible(isMenu);
 
         if (levelName) {
             levelName.textContent = this.session.levelName;
@@ -361,14 +446,14 @@ export class Game {
             pauseBtn.textContent = this.state.is(GameState.PAUSED) ? 'Resume' : 'Pause';
         }
         if (restartBtn) {
-            restartBtn.disabled = this.state.is(GameState.LOADING);
+            restartBtn.disabled = isLoading;
         }
 
         if (!overlay) {
             return;
         }
 
-        if (this.state.is(GameState.PLAYING)) {
+        if (this.state.is(GameState.PLAYING) || isMenu) {
             overlay.classList.add('is-hidden');
             return;
         }
@@ -382,14 +467,6 @@ export class Game {
                 subtitle: 'Winding mainspring and inspecting brass clockwork...',
                 primaryText: '',
                 showPrimary: false,
-                showSecondary: false,
-            },
-            [GameState.MENU]: {
-                eyebrow: 'Pocketwatch Atelier',
-                title: 'Horology Pantograph',
-                subtitle: 'Step inside the brass escapement chamber. Mechanics and puzzles begin in upcoming phases.',
-                primaryText: 'Enter Workshop',
-                showPrimary: true,
                 showSecondary: false,
             },
             [GameState.PAUSED]: {
@@ -418,7 +495,7 @@ export class Game {
             },
         };
 
-        const view = configs[this.state.current] ?? configs[GameState.MENU];
+        const view = configs[this.state.current] ?? configs[GameState.PAUSED];
         if (overlayEyebrow) overlayEyebrow.textContent = view.eyebrow;
         if (overlayTitle) overlayTitle.textContent = view.title;
         if (overlaySubtitle) overlaySubtitle.textContent = view.subtitle;

@@ -1,17 +1,23 @@
 # Horology Pantograph
 
-A 2D mechanical physics puzzle game set inside an antique brass pocketwatch.
+*The Art of Mechanical Precision* — A 2D mechanical physics puzzle game set inside an antique brass pocketwatch.
 
 ## Phase 01 — Project Foundation
 
-Phase 01 establishes the core architecture and visual identity of **Horology Pantograph** using pure HTML5, CSS3, Vanilla JavaScript (ES Modules), and HTML5 Canvas without external runtime libraries:
+- **Responsive Canvas & Viewport**: `1280 × 720` logical coordinate space with uniform contain scaling and `devicePixelRatio` support across desktop and mobile screens.
+- **Game Loop**: Single `requestAnimationFrame` loop with separated `update(dt)` and `render()` steps, delta-time clamping, duplicate-loop prevention, and `visibilitychange` tab-safety.
+- **Pocketwatch Interior Environment**: Procedural antique brass gears, dark bronze movement plate with perlage graining, chapter ring, oscillating balance wheel, ruby jewel bearings, blued steel screws, subtle lighting, and ambient dust motes.
+- **Input & State Foundation**: Keyboard (`ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `R`, `Escape`, `M`) and mouse/touch input tracking with `LOADING`, `MENU`, `PLAYING`, `PAUSED`, `LEVEL_COMPLETE`, and `GAME_OVER` states plus HUD layout.
 
-- **Responsive Canvas & Viewport**: 16:9 logical coordinate space (`1280 × 720`) with `devicePixelRatio` scaling and resize handling across desktop and mobile screens.
-- **Game Loop**: `requestAnimationFrame` loop with separated `update(dt)` and `render()` steps, delta-time clamping, duplicate-loop prevention, and `visibilitychange` tab-safety.
-- **Pocketwatch Interior Environment**: Procedural antique brass gears, dark bronze movement plate with perlage graining, chapter ring, oscillating balance wheel with hairspring, ruby jewel bearings, blued steel screws, subtle lighting, and ambient dust motes.
-- **Input Foundation**: Keyboard (`ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `R`, `Escape`, `M`) and mouse/touch position, press, and release tracking in logical canvas coordinates.
-- **State Management**: `LOADING`, `MENU`, `PLAYING`, `PAUSED`, `LEVEL_COMPLETE`, and `GAME_OVER` lifecycle states.
-- **HUD Foundation**: Level name, timer, score, and puzzle progress areas with mute, restart, and pause controls.
+## Phase 02 — Professional Main Menu
+
+- **Main Menu & Navigation**: Polished `HOROLOGY PANTOGRAPH` title screen (`PLAY`, `LEVEL SELECT`, `HOW TO PLAY`, `SETTINGS`, `CREDITS`) integrated with `GameState.MENU`.
+- **Animated Clockwork Background**: Moving Breguet-style hour, minute, and sweep second hands alongside rotating decorative gears, golden atmospheric lighting, and subtle particles.
+- **Sub-Screens**:
+  - **Level Select**: Entry point for Caliber I and upcoming chamber placeholders.
+  - **How to Play**: Introductory mechanics guide.
+  - **Settings**: Functional Music Volume, Sound Effects Volume, and Fullscreen toggle persisted in `localStorage`.
+  - **Credits**: Game overview and technology summary.
 
 ## Project Structure
 
@@ -28,7 +34,9 @@ Horology Pantograph/
 │   ├── game.js
 │   ├── input.js
 │   ├── main.js
+│   ├── menu.js
 │   ├── renderer.js
+│   ├── settings.js
 │   └── state.js
 └── styles/
     └── main.css
@@ -36,7 +44,7 @@ Horology Pantograph/
 
 ## Running Locally
 
-Because the project uses native ES Modules (`<script type="module">`), serve the directory over a local HTTP server rather than opening `index.html` directly via `file://`:
+Serve the directory over a local HTTP server (required for native ES Modules):
 
 ```bash
 # Python 3

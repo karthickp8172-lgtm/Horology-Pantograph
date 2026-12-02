@@ -113,11 +113,18 @@ export class Renderer {
      */
     render(viewState) {
         const ctx = this.ctx;
-        const scaleX = this.canvas.width / this.logicalWidth;
-        const scaleY = this.canvas.height / this.logicalHeight;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = PALETTE.bgOuter;
+        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
-        ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
-        ctx.clearRect(0, 0, this.logicalWidth, this.logicalHeight);
+        const scale = Math.min(
+            this.canvas.width / this.logicalWidth,
+            this.canvas.height / this.logicalHeight
+        );
+        const offsetX = (this.canvas.width - this.logicalWidth * scale) * 0.5;
+        const offsetY = (this.canvas.height - this.logicalHeight * scale) * 0.5;
+
+        ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
 
         const staticLayer = this._getStaticLayer();
 
@@ -143,7 +150,11 @@ export class Renderer {
         this._drawJewels(ctx);
         this._drawScrews(ctx);
 
-        // Subtle glass crystal sheen and interactive pointer reticle
+        // Animated Breguet-style clock hands pivoting from the center arbor
+        this._drawClockHands(ctx, viewState.clockTime);
+
+        // Subtle glass crystal sheen and golden atmospheric glow
+        this._drawAtmosphericGlow(ctx, viewState.ambientTime);
         this._drawCrystalSheen(ctx, viewState.ambientTime);
         ctx.restore();
 
@@ -731,6 +742,119 @@ export class Renderer {
     }
 
     /**
+     * Draws animated hour, minute, and sweep second hands over the dial.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} clockTime
+     */
+    _drawClockHands(ctx, clockTime) {
+        const { centerX, centerY, clockHands } = WATCH_LAYOUT;
+        const watchSeconds = clockHands.initialTimeOffsetSeconds + clockTime;
+
+        const secondAngle = ((watchSeconds % 60) / 60) * Math.PI * 2 - Math.PI * 0.5;
+        const minuteAngle = (((watchSeconds / 60) % 60) / 60) * Math.PI * 2 - Math.PI * 0.5;
+        const hourAngle = (((watchSeconds / 3600) % 12) / 12) * Math.PI * 2 - Math.PI * 0.5;
+
+        ctx.save();
+        ctx.translate(centerX, centerY);
+
+        // Hour hand (antique burnished gold)
+        ctx.save();
+        ctx.rotate(hourAngle);
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+        ctx.shadowBlur = 6;
+        ctx.shadowOffsetY = 3;
+        ctx.fillStyle = PALETTE.brassBright;
+        ctx.strokeStyle = PALETTE.brassShadow;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-18, -4);
+        ctx.lineTo(clockHands.hourLength * 0.72, -3.5);
+        ctx.lineTo(clockHands.hourLength, 0);
+        ctx.lineTo(clockHands.hourLength * 0.72, 3.5);
+        ctx.lineTo(-18, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Minute hand (slender golden lance)
+        ctx.save();
+        ctx.rotate(minuteAngle);
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+        ctx.shadowBlur = 5;
+        ctx.shadowOffsetY = 2.5;
+        ctx.fillStyle = PALETTE.goldHighlight;
+        ctx.strokeStyle = PALETTE.brassShadow;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-22, -2.8);
+        ctx.lineTo(clockHands.minuteLength * 0.8, -2.2);
+        ctx.lineTo(clockHands.minuteLength, 0);
+        ctx.lineTo(clockHands.minuteLength * 0.8, 2.2);
+        ctx.lineTo(-22, 2.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Sweep second hand (blued steel with gold counterweight)
+        ctx.save();
+        ctx.rotate(secondAngle);
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetY = 2;
+        ctx.strokeStyle = PALETTE.bluedSteelHighlight;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-clockHands.secondTail, 0);
+        ctx.lineTo(clockHands.secondLength, 0);
+        ctx.stroke();
+
+        ctx.fillStyle = PALETTE.brassBright;
+        ctx.beginPath();
+        ctx.arc(-clockHands.secondTail * 0.65, 0, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Central golden pinion cap anchoring the hands
+        ctx.fillStyle = PALETTE.goldHighlight;
+        ctx.beginPath();
+        ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = PALETTE.rubyCore;
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    /**
+     * Gentle pulsing warm golden illumination across the watch center.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} ambientTime
+     */
+    _drawAtmosphericGlow(ctx, ambientTime) {
+        const { centerX, centerY, caseOuterRadius } = WATCH_LAYOUT;
+        const glowAlpha = 0.08 + Math.sin(ambientTime * 1.1) * 0.025;
+
+        const glow = ctx.createRadialGradient(
+            centerX,
+            centerY - 24,
+            18,
+            centerX,
+            centerY,
+            caseOuterRadius * 1.15
+        );
+        glow.addColorStop(0, `rgba(248, 223, 156, ${glowAlpha * 1.35})`);
+        glow.addColorStop(0.55, `rgba(212, 162, 74, ${glowAlpha * 0.55})`);
+        glow.addColorStop(1, 'rgba(212, 162, 74, 0)');
+
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
+    }
+
+    /**
      * Subtle curved crystal glass reflection across the pocketwatch dial.
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} ambientTime
@@ -772,7 +896,8 @@ export class Renderer {
         for (const mote of this._motes) {
             const y = ((mote.y + ambientTime * mote.speedY) % this.logicalHeight + this.logicalHeight) % this.logicalHeight;
             const x = mote.x + Math.sin(ambientTime * 0.8 + mote.driftPhase) * 14;
-            ctx.fillStyle = `rgba(248, 223, 156, ${mote.alpha})`;
+            const shimmer = 0.72 + Math.sin(ambientTime * 1.6 + mote.driftPhase) * 0.28;
+            ctx.fillStyle = `rgba(248, 223, 156, ${mote.alpha * shimmer})`;
             ctx.beginPath();
             ctx.arc(x, y, mote.radius, 0, Math.PI * 2);
             ctx.fill();

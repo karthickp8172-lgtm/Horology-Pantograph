@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Horology Pantograph — Phase 01 Stylesheet
+   Horology Pantograph — Phase 01 & 02 Stylesheet
    Antique brass, burnished gold, and dark bronze pocketwatch aesthetic
    ========================================================================== */
 
@@ -10,9 +10,10 @@
     --panel-border: rgba(212, 168, 88, 0.36);
     --brass-mid: #c49648;
     --brass-bright: #e9c576;
-    --gold-glow: rgba(233, 197, 118, 0.22);
+    --gold-highlight: #f8e0a1;
+    --gold-glow: rgba(233, 197, 118, 0.24);
     --text-ivory: #f3e5c8;
-    --text-muted: #b8a07c;
+    --text-muted: #c2ab87;
     --font-display: "Palatino Linotype", "Book Antiqua", Georgia, serif;
     --font-ui: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: "Consolas", "SFMono-Regular", ui-monospace, monospace;
@@ -37,7 +38,7 @@ body {
     font-family: var(--font-ui);
     -webkit-font-smoothing: antialiased;
     user-select: none;
-    touch-action: none;
+    touch-action: manipulation;
 }
 
 .game-shell {
@@ -68,6 +69,7 @@ body {
     width: 100%;
     height: 100%;
     cursor: crosshair;
+    touch-action: none;
 }
 
 /* --------------------------------------------------------------------------
@@ -79,7 +81,7 @@ body {
     top: 0;
     left: 0;
     right: 0;
-    z-index: 5;
+    z-index: 6;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -87,6 +89,13 @@ body {
     padding: clamp(0.45rem, 1vw, 0.75rem) clamp(0.6rem, 1.4vw, 1.15rem);
     background: linear-gradient(180deg, rgba(14, 9, 6, 0.9) 0%, rgba(14, 9, 6, 0.55) 75%, transparent 100%);
     border-bottom: 1px solid rgba(212, 168, 88, 0.16);
+    pointer-events: none;
+    transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+.hud.is-hidden {
+    opacity: 0;
+    visibility: hidden;
     pointer-events: none;
 }
 
@@ -208,7 +217,397 @@ body {
 }
 
 /* --------------------------------------------------------------------------
-   State Overlay (LOADING / MENU / PAUSED / LEVEL_COMPLETE / GAME_OVER)
+   Phase 02 Main Menu & Sub-Screens
+   -------------------------------------------------------------------------- */
+
+.menu-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 12;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(0.75rem, 2.2vw, 1.75rem);
+    background: radial-gradient(circle at center, rgba(12, 8, 5, 0.28) 0%, rgba(8, 5, 3, 0.72) 100%);
+    transition: opacity 0.26s ease, visibility 0.26s ease;
+}
+
+.menu-layer.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.menu-panel {
+    width: min(94%, 540px);
+    max-height: calc(100% - 1.5rem);
+    overflow-y: auto;
+    padding: clamp(1.15rem, 2.8vw, 2rem) clamp(1.1rem, 3vw, 2.2rem);
+    text-align: center;
+    background: linear-gradient(165deg, rgba(31, 21, 13, 0.88) 0%, rgba(14, 9, 6, 0.92) 100%);
+    border: 1px solid rgba(233, 197, 118, 0.48);
+    border-radius: 14px;
+    box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.78),
+        0 0 36px rgba(233, 197, 118, 0.16),
+        inset 0 0 0 1px rgba(255, 232, 180, 0.1);
+    backdrop-filter: blur(5px);
+}
+
+.menu-screen {
+    display: none;
+}
+
+.menu-screen.is-active {
+    display: block;
+    animation: menuScreenEnter 0.22s ease-out;
+}
+
+@keyframes menuScreenEnter {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.menu-crest {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.65rem;
+    margin-bottom: 0.65rem;
+}
+
+.crest-line {
+    width: clamp(36px, 8vw, 72px);
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--brass-bright), transparent);
+}
+
+.crest-gem {
+    width: 8px;
+    height: 8px;
+    transform: rotate(45deg);
+    background: radial-gradient(circle at 35% 35%, #f0526c, #99162e);
+    border: 1px solid var(--gold-highlight);
+    box-shadow: 0 0 8px rgba(240, 82, 108, 0.5);
+}
+
+.menu-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.3rem, 3.1vw, 2.15rem);
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    line-height: 1.15;
+    color: var(--gold-highlight);
+    text-shadow:
+        0 2px 12px rgba(0, 0, 0, 0.85),
+        0 0 22px rgba(233, 197, 118, 0.25);
+}
+
+.menu-subtitle {
+    margin-top: 0.45rem;
+    font-size: clamp(0.65rem, 1.05vw, 0.82rem);
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: var(--brass-mid);
+}
+
+.menu-nav {
+    margin-top: clamp(1rem, 2.2vw, 1.5rem);
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.menu-btn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    width: 100%;
+    min-height: 42px;
+    padding: 0.62rem 1.2rem;
+    border-radius: 8px;
+    border: 1px solid rgba(212, 168, 88, 0.34);
+    background: linear-gradient(180deg, rgba(46, 31, 19, 0.86) 0%, rgba(25, 17, 11, 0.92) 100%);
+    color: var(--text-ivory);
+    font-family: var(--font-display);
+    font-size: clamp(0.84rem, 1.2vw, 0.98rem);
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    transition:
+        transform 0.14s ease,
+        border-color 0.18s ease,
+        background 0.18s ease,
+        box-shadow 0.18s ease,
+        color 0.18s ease;
+}
+
+.menu-btn:hover,
+.menu-btn:focus-visible {
+    outline: none;
+    transform: translateY(-1px);
+    border-color: var(--gold-highlight);
+    background: linear-gradient(180deg, rgba(74, 50, 29, 0.94) 0%, rgba(38, 25, 15, 0.96) 100%);
+    color: var(--gold-highlight);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55), 0 0 16px rgba(233, 197, 118, 0.22);
+}
+
+.menu-btn:active {
+    transform: translateY(1px) scale(0.99);
+}
+
+.menu-btn-primary {
+    border-color: rgba(248, 224, 161, 0.78);
+    background: linear-gradient(180deg, #d7a64f 0%, #996926 100%);
+    color: #160e07;
+    box-shadow: 0 6px 20px rgba(196, 150, 72, 0.32);
+}
+
+.menu-btn-primary:hover,
+.menu-btn-primary:focus-visible {
+    background: linear-gradient(180deg, #e7ba66 0%, #ad792f 100%);
+    color: #120b05;
+    box-shadow: 0 10px 24px rgba(233, 197, 118, 0.42);
+}
+
+.menu-btn-ornament {
+    font-size: 0.72em;
+    opacity: 0.85;
+}
+
+/* Sub-Screens (Level Select, How to Play, Settings, Credits) */
+
+.subscreen-eyebrow {
+    font-size: 0.7rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--brass-mid);
+}
+
+.subscreen-title {
+    margin-top: 0.25rem;
+    font-family: var(--font-display);
+    font-size: clamp(1.15rem, 2.2vw, 1.65rem);
+    letter-spacing: 0.12em;
+    color: var(--gold-highlight);
+}
+
+.subscreen-footer {
+    margin-top: 1.15rem;
+    display: flex;
+    justify-content: center;
+}
+
+/* Level Select */
+.level-list {
+    margin-top: 0.95rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    text-align: left;
+}
+
+.level-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 8px;
+    border: 1px solid rgba(212, 168, 88, 0.3);
+    background: rgba(23, 16, 10, 0.85);
+}
+
+.level-card-ready {
+    border-color: rgba(233, 197, 118, 0.55);
+}
+
+.level-card-locked {
+    opacity: 0.68;
+}
+
+.level-card-info h3 {
+    font-family: var(--font-display);
+    font-size: clamp(0.82rem, 1.1vw, 0.96rem);
+    color: var(--brass-bright);
+}
+
+.level-card-info p {
+    margin-top: 0.18rem;
+    font-size: clamp(0.72rem, 0.95vw, 0.82rem);
+    color: var(--text-muted);
+    line-height: 1.35;
+}
+
+.level-launch-btn {
+    flex-shrink: 0;
+    padding: 0.42rem 0.9rem;
+    font-size: 0.8rem;
+}
+
+.level-badge {
+    flex-shrink: 0;
+    padding: 0.25rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid rgba(212, 168, 88, 0.3);
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+/* How To Play */
+.instruction-list {
+    margin-top: 1rem;
+    padding-left: 1.35rem;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    font-size: clamp(0.8rem, 1.08vw, 0.94rem);
+    line-height: 1.45;
+    color: var(--text-ivory);
+}
+
+.instruction-list li {
+    padding-left: 0.3rem;
+}
+
+.instruction-list li::marker {
+    color: var(--brass-bright);
+    font-family: var(--font-display);
+    font-weight: 700;
+}
+
+/* Settings */
+.settings-form {
+    margin-top: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    text-align: left;
+}
+
+.setting-row {
+    padding: 0.65rem 0.8rem;
+    border-radius: 8px;
+    border: 1px solid rgba(212, 168, 88, 0.24);
+    background: rgba(22, 15, 10, 0.8);
+}
+
+.setting-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.45rem;
+    font-size: clamp(0.78rem, 1.05vw, 0.9rem);
+    color: var(--text-ivory);
+}
+
+.setting-value {
+    color: var(--brass-bright);
+    font-weight: 600;
+}
+
+.brass-slider {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    appearance: none;
+    background: rgba(255, 255, 255, 0.12);
+    outline: none;
+    cursor: pointer;
+}
+
+.brass-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1px solid var(--gold-highlight);
+    background: radial-gradient(circle at 35% 35%, var(--gold-highlight), var(--brass-mid));
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+    cursor: pointer;
+}
+
+.brass-slider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1px solid var(--gold-highlight);
+    background: radial-gradient(circle at 35% 35%, var(--gold-highlight), var(--brass-mid));
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+    cursor: pointer;
+}
+
+.setting-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: clamp(0.78rem, 1.05vw, 0.9rem);
+}
+
+.toggle-btn {
+    min-width: 74px;
+    padding: 0.4rem 0.85rem;
+    font-size: 0.82rem;
+}
+
+.toggle-btn[aria-pressed="true"] {
+    border-color: var(--gold-highlight);
+    color: var(--gold-highlight);
+    background: rgba(88, 60, 26, 0.9);
+}
+
+.setting-note {
+    min-height: 1rem;
+    font-size: 0.74rem;
+    text-align: center;
+    color: #e4a188;
+}
+
+/* Credits */
+.credits-body {
+    margin-top: 1rem;
+    padding: 0.9rem 1rem;
+    border-radius: 8px;
+    border: 1px solid rgba(212, 168, 88, 0.24);
+    background: rgba(22, 15, 10, 0.78);
+}
+
+.credits-game-name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--brass-bright);
+}
+
+.credits-description {
+    margin-top: 0.55rem;
+    font-size: clamp(0.78rem, 1.05vw, 0.92rem);
+    line-height: 1.5;
+    color: var(--text-ivory);
+}
+
+.credits-tech {
+    margin-top: 0.65rem;
+    font-size: 0.76rem;
+    color: var(--text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   State Overlay (LOADING / PAUSED / LEVEL_COMPLETE / GAME_OVER)
    -------------------------------------------------------------------------- */
 
 .state-overlay {
@@ -284,7 +683,7 @@ body {
     font-weight: 600;
     letter-spacing: 0.04em;
     cursor: pointer;
-    transition: transform 0.12s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    transition: transform 0.12s ease, box-shadow 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
 }
 
 .primary-btn {
@@ -367,11 +766,13 @@ body {
 @media (max-width: 760px) {
     .game-stage {
         width: 100%;
+        height: min(92dvh, 640px);
+        aspect-ratio: auto;
     }
 
     .hud {
         flex-wrap: nowrap;
-        padding: 0.25rem 0.35rem;
+        padding: 0.35rem 0.45rem;
         gap: 0.25rem;
     }
 
@@ -380,7 +781,7 @@ body {
     }
 
     .hud-group {
-        padding: 0.15rem 0.35rem;
+        padding: 0.18rem 0.38rem;
         border-radius: 5px;
     }
 
@@ -389,7 +790,7 @@ body {
     }
 
     .hud-value {
-        font-size: 0.62rem;
+        font-size: 0.64rem;
     }
 
     .hud-metrics {
@@ -397,45 +798,39 @@ body {
     }
 
     .hud-progress {
-        min-width: 54px;
+        min-width: 58px;
     }
 
     .hud-actions {
-        gap: 0.2rem;
+        gap: 0.22rem;
     }
 
     .hud-btn {
-        padding: 0.2rem 0.38rem;
-        font-size: 0.58rem;
+        padding: 0.24rem 0.42rem;
+        font-size: 0.6rem;
     }
 
-    .overlay-card {
-        padding: 0.75rem 0.9rem;
+    .menu-panel {
+        width: 96%;
+        padding: 1rem 0.95rem;
     }
 
-    .overlay-eyebrow {
-        font-size: 0.58rem;
-        margin-bottom: 0.15rem;
+    .menu-title {
+        letter-spacing: 0.06em;
     }
 
-    .overlay-title {
-        font-size: 1.1rem;
+    .menu-subtitle {
+        letter-spacing: 0.16em;
     }
 
-    .overlay-subtitle {
-        margin-top: 0.25rem;
-        font-size: 0.72rem;
-        line-height: 1.3;
+    .menu-btn {
+        min-height: 44px;
+        font-size: 0.86rem;
     }
 
-    .overlay-actions {
-        margin-top: 0.6rem;
-    }
-
-    .primary-btn,
-    .secondary-btn {
-        padding: 0.38rem 0.85rem;
-        font-size: 0.74rem;
+    .level-card {
+        flex-direction: column;
+        align-items: flex-start;
     }
 
     .overlay-hints {
@@ -443,7 +838,7 @@ body {
     }
 
     .stage-footer {
-        font-size: 0.52rem;
-        padding: 0.18rem 0.45rem;
+        font-size: 0.56rem;
+        padding: 0.24rem 0.55rem;
     }
 }

@@ -153,11 +153,21 @@ export class InputManager {
         if (rect.width <= 0 || rect.height <= 0) {
             return;
         }
-        const scaleX = this.logicalWidth / rect.width;
-        const scaleY = this.logicalHeight / rect.height;
+        const scale = Math.min(
+            rect.width / this.logicalWidth,
+            rect.height / this.logicalHeight
+        );
+        if (scale <= 0) {
+            return;
+        }
 
-        this.mouse.x = Math.max(0, Math.min(this.logicalWidth, (clientX - rect.left) * scaleX));
-        this.mouse.y = Math.max(0, Math.min(this.logicalHeight, (clientY - rect.top) * scaleY));
+        const offsetX = (rect.width - this.logicalWidth * scale) * 0.5;
+        const offsetY = (rect.height - this.logicalHeight * scale) * 0.5;
+        const localX = (clientX - rect.left - offsetX) / scale;
+        const localY = (clientY - rect.top - offsetY) / scale;
+
+        this.mouse.x = Math.max(0, Math.min(this.logicalWidth, localX));
+        this.mouse.y = Math.max(0, Math.min(this.logicalHeight, localY));
         this.mouse.isInside =
             clientX >= rect.left &&
             clientX <= rect.right &&

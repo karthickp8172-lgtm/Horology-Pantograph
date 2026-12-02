@@ -11,11 +11,14 @@ function bootstrap() {
     }
 
     const stageElement = document.getElementById('game-stage');
+    const menuLayer = document.getElementById('menu-layer');
 
     const game = new Game({
         canvas,
         stageElement,
+        menuLayer,
         hudElements: {
+            hudBar: document.getElementById('hud'),
             levelName: document.getElementById('hud-level-name'),
             timer: document.getElementById('hud-timer'),
             score: document.getElementById('hud-score'),

@@ -1,0 +1,235 @@
+import { SETTINGS_CONFIG } from './config.js';
+
+/**
+ * Clamps a numeric setting value into the integer percentage range [0, 100].
+ * @param {unknown} value
+ * @param {number} fallback
+ * @returns {number}
+ */
+function clampPercent(value, fallback) {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) {
+        return fallback;
+    }
+    return Math.max(0, Math.min(100, Math.round(parsed)));
+}
+
+/**
+ * Persists user settings (music volume, SFX volume, fullscreen preference)
+ * in localStorage and synchronizes browser fullscreen state.
+ */
+export class SettingsManager {
+    /**
+     * @param {HTMLElement | null} [fullscreenTarget]
+     */
+    constructor(fullscreenTarget = null) {
+        this._fullscreenTarget = fullscreenTarget ?? document.documentElement;
+        this._values = { ...SETTINGS_CONFIG.defaults };
+        /** @type {Set<(values: { musicVolume: number, sfxVolume: number, fullscreen: boolean }) => void>} */
+        this._listeners = new Set();
+
+        this._onFullscreenChange = this._handleFullscreenChange.bind(this);
+        document.addEventListener('fullscreenchange', this._onFullscreenChange);
+
+        this.load();
+        this._syncFullscreenFromDocument();
+    }
+
+    /**
+     * @returns {{ musicVolume: number, sfxVolume: number, fullscreen: boolean }}
+     */
+    get() {
+        return { ...this._values };
+    }
+
+    /**
+     * Subscribe to settings updates.
+     * @param {(values: { musicVolume: number, sfxVolume: number, fullscreen: boolean }) => void} listener
+     * @returns {() => void}
+     */
+    onChange(listener) {
+        this._listeners.add(listener);
+        return () => this._listeners.delete(listener);
+    }
+
+    load() {
+        try {
+            const raw = window.localStorage.getItem(SETTINGS_CONFIG.storageKey);
+            if (!raw) {
+                return;
+            }
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+                this._values.musicVolume = clampPercent(
+                    parsed.musicVolume,
+                    SETTINGS_CONFIG.defaults.musicVolume
+                );
+                this._values.sfxVolume = clampPercent(
+                    parsed.sfxVolume,
+                    SETTINGS_CONFIG.defaults.sfxVolume
+                );
+                if (typeof parsed.fullscreen === 'boolean') {
+                    this._values.fullscreen = parsed.fullscreen;
+                }
+            }
+        } catch {
+            // Keep default settings if localStorage is unavailable or malformed.
+        }
+    }
+
+    save() {
+        try {
+            window.localStorage.setItem(
+                SETTINGS_CONFIG.storageKey,
+                JSON.stringify(this._values)
+            );
+        } catch {
+            // Ignore storage quota/privacy errors gracefully.
+        }
+    }
+
+    /**
+     * @param {number} volume
+     */
+    setMusicVolume(volume) {
+        const clamped = clampPercent(volume, this._values.musicVolume);
+        if (clamped === this._values.musicVolume) {
+            return;
+        }
+        this._values.musicVolume = clamped;
+        this.save();
+        this._emit();
+    }
+
+    /**
+     * @param {number} volume
+     */
+    setSfxVolume(volume) {
+        const clamped = clampPercent(volume, this._values.sfxVolume);
+        if (clamped === this._values.sfxVolume) {
+            return;
+        }
+        this._values.sfxVolume = clamped;
+        this.save();
+        this._emit();
+    }
+
+    /**
+     * Toggles browser fullscreen mode on the game stage container.
+     * @returns {Promise<{ active: boolean, supported: boolean }>}
+     */
+    async toggleFullscreen() {
+        const supported = Boolean(
+            document.fullscreenEnabled &&
+                this._fullscreenTarget &&
+                typeof this._fullscreenTarget.requestFullscreen === 'function'
+        );
+
+        if (!supported) {
+            this._values.fullscreen = false;
+            this.save();
+            this._emit();
+            return { active: false, supported: false };
+        }
+
+        try {
+            if (document.fullscreenElement) {
+                await document.exitFullscreen();
+            } else {
+                await this._fullscreenTarget.requestFullscreen();
+            }
+            this._syncFullscreenFromDocument();
+            this.save();
+            this._emit();
+            return { active: this._values.fullscreen, supported: true };
+        } catch {
+            this._syncFullscreenFromDocument();
+            this._emit();
+            return { active: this._values.fullscreen, supported: false };
+        }
+    }
+
+    _syncFullscreenFromDocument() {
+        if (typeof document.fullscreenElement !== 'undefined') {
+            this._values.fullscreen = Boolean(document.fullscreenElement);
+        }
+    }
+
+    _handleFullscreenChange() {
+        this._syncFullscreenFromDocument();
+        this.save();
+        this._emit();
+    }
+
+    _emit() {
+        const snapshot = this.get();
+        for (const listener of this._listeners) {
+            listener(snapshot);
+        }
+    }
+
+    destroy() {
+        document.removeEventListener('fullscreenchange', this._onFullscreenChange);
+        this._listeners.clear();
+    }
+}
+
+/**
+ * Zero-dependency Web Audio API brass click synthesizer for UI interactions.
+ * Respects mute state and SFX volume without requiring external audio assets.
+ */
+export class SoundFeedback {
+    constructor() {
+        /** @type {AudioContext | null} */
+        this._audioCtx = null;
+    }
+
+    /**
+     * Plays a subtle mechanical horology click if audio is enabled.
+     * @param {{ muted: boolean, sfxVolume: number }} options
+     */
+    playClick({ muted, sfxVolume }) {
+        if (muted || sfxVolume <= 0) {
+            return;
+        }
+
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) {
+                return;
+            }
+            if (!this._audioCtx) {
+                this._audioCtx = new AudioCtx();
+            }
+            if (this._audioCtx.state === 'suspended') {
+                void this._audioCtx.resume().catch(() => {});
+            }
+
+            const now = this._audioCtx.currentTime;
+            const osc = this._audioCtx.createOscillator();
+            const gain = this._audioCtx.createGain();
+            const level = Math.max(0.001, Math.min(1, sfxVolume / 100)) * 0.08;
+
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(1180, now);
+            osc.frequency.exponentialRampToValueAtTime(420, now + 0.035);
+
+            gain.gain.setValueAtTime(level, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+
+            osc.connect(gain);
+            gain.connect(this._audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.045);
+        } catch {
+            // Audio playback is optional and should never block UI interactions.
+        }
+    }
+
+    destroy() {
+        if (this._audioCtx && typeof this._audioCtx.close === 'function') {
+            void this._audioCtx.close().catch(() => {});
+            this._audioCtx = null;
+        }
+    }
+}
