@@ -1309,11 +1309,11 @@ export class Game {
                 if (items.length >= 3) {
                     if (this.currentLevelNumber === 5) {
                         items[0].innerHTML =
-                            'Steer the <strong>6-node master pantograph</strong> (4 glowing relay hubs across 5 alternating stages) via mouse drag or <strong>Arrow / WASD</strong>.';
+                            'Control the <strong>6-node grand horology pantograph</strong> (4 highlighted relay hubs, 5 alternating stages) via mouse drag or <strong>Arrow / WASD</strong>.';
                         items[1].innerHTML =
-                            'Press <strong>Space</strong> (or click <strong>Draw: Standby</strong>) to trace the monumental blueprint smoothly at <strong>2.50×</strong> scale.';
+                            'Press <strong>Space</strong> (or click <strong>Draw: Standby</strong>) to trace the cathedral master blueprint onto the main dial.';
                         items[2].innerHTML =
-                            `Maintain linkage coordination and reach <strong>≥${bp.requiredAccuracy}% accuracy</strong> (2★ ≥90% · 3★ ≥97% within ${bp.parTimeSeconds}s).`;
+                            `Coordinate all six linkage nodes smoothly and achieve <strong>≥${bp.requiredAccuracy}% accuracy</strong> (2★ ≥90% · 3★ ≥97% within ${bp.parTimeSeconds}s).`;
                     } else if (this.currentLevelNumber === 4 && bp.isFinale) {
                         items[0].innerHTML =
                             'Complete all <strong>3 sequential stages</strong>: <em>Stage 1: Celestial Outer Ring → Stage 2: The Flooded Gear Network → Stage 3: The Grand Orrery Emblem</em>.';
@@ -1480,9 +1480,9 @@ export class Game {
                     ? 'Enter Level 5'
                     : 'Continue';
             } else if (this.currentLevelNumber === 5) {
-                completeTitle = 'LEVEL 5 CHALLENGES COMPLETE';
+                completeTitle = 'LEVEL 5 — GRAND HOROLOGY STAGES COMPLETE';
                 completeSubtitle =
-                    `The Grand Horology calibrated! (${levelSummary.totalStars}/${levelSummary.maxStars} Stars · Score ${levelSummary.totalScore})`;
+                    `Six-node cathedral blueprint calibrated! (${levelSummary.totalStars}/${levelSummary.maxStars} Stars · Score ${levelSummary.totalScore})`;
                 completePrimaryText = 'View Challenges';
             }
         }

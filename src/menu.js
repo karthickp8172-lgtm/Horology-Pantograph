@@ -537,7 +537,7 @@ export class MenuController {
                     `Completed: ${l5.completedCount}/${l5.totalChallenges} · Stars: ${l5.totalStars}/${l5.maxStars} · Score: ${l5.totalScore}`;
             } else {
                 this._level5ProgressSummary.textContent =
-                    'Wield the 6-node master mechanism inside The Grand Horology.';
+                    'Operate the 6-node grand horology pantograph across 3 cathedral clockwork blueprints.';
             }
         }
     }

@@ -154,7 +154,7 @@ export class PantographEngine {
         this.nodeCount = safeCount;
         this.topology = TOPOLOGY_DESCRIPTORS[safeCount] ?? TOPOLOGY_DESCRIPTORS[2];
 
-        // 6-node, 5-node, and 4-node linkages extend reach for Grand Horology, Orrery, and Coilworks.
+        // Extend reach progressively for 4-, 5-, and 6-node compound linkages.
         if (safeCount >= 6) {
             this.armLengthA = 600;
             this.armLengthB = 600;
@@ -422,8 +422,8 @@ export class PantographEngine {
 
         if (this.nodeCount >= 5) {
             const stageCount = this.nodeCount >= 6 ? 5 : 4;
-            const subSegA = segmentA / stageCount;
-            const subSegB = segmentB / stageCount;
+            const stageSegA = segmentA / stageCount;
+            const stageSegB = segmentB / stageCount;
             const spine = [this.anchor];
             for (let i = 1; i < stageCount; i++) {
                 const frac = i / stageCount;
@@ -448,7 +448,7 @@ export class PantographEngine {
                 const fromPt = spine[s];
                 const toPt = spine[s + 1];
                 const sign = s % 2 === 0 ? -1 : 1;
-                const collarB = solveTwoLinkIK(fromPt, toPt, subSegA, subSegB, sign);
+                const collarB = solveTwoLinkIK(fromPt, toPt, stageSegA, stageSegB, sign);
                 const elbowA = scalePoint(collarB);
                 const collarC = {
                     x: elbowA.x + (toPt.x - collarB.x),
@@ -897,8 +897,8 @@ export class PantographEngine {
         if (this.nodeCount >= 5 && this._pentaJoints) {
             const p = this._pentaJoints;
             const stageCount = p.stageCount ?? 4;
-            const subA = this.armLengthA / stageCount;
-            const subB = this.armLengthB / stageCount;
+            const stageA = this.armLengthA / stageCount;
+            const stageB = this.armLengthB / stageCount;
             let armALength = 0;
             let armBLength = 0;
             let armAError = 0;
@@ -911,8 +911,8 @@ export class PantographEngine {
                 const segB = distanceBetween(p.elbowsA[s], toPt);
                 armALength += segA;
                 armBLength += segB;
-                armAError = Math.max(armAError, Math.abs(segA - subA));
-                armBError = Math.max(armBError, Math.abs(segB - subB));
+                armAError = Math.max(armAError, Math.abs(segA - stageA));
+                armBError = Math.max(armBError, Math.abs(segB - stageB));
             }
 
             const distIn = distanceBetween(p.anchor, p.input);

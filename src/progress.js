@@ -194,12 +194,7 @@ export class ProgressManager {
             this._challenges[bp.id] = this._defaultRecord(idx === 0);
         });
 
-        [
-            ...LEVEL_2_BLUEPRINTS,
-            ...LEVEL_3_BLUEPRINTS,
-            ...LEVEL_4_BLUEPRINTS,
-            ...LEVEL_5_BLUEPRINTS,
-        ].forEach((bp) => {
+        [...LEVEL_2_BLUEPRINTS, ...LEVEL_3_BLUEPRINTS, ...LEVEL_4_BLUEPRINTS, ...LEVEL_5_BLUEPRINTS].forEach((bp) => {
             this._challenges[bp.id] = this._defaultRecord(false);
         });
     }
