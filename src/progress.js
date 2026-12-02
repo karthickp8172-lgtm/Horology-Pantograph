@@ -3,6 +3,7 @@ import {
     getBlueprintsForLevel,
     LEVEL_2_BLUEPRINTS,
     LEVEL_3_BLUEPRINTS,
+    LEVEL_4_BLUEPRINTS,
 } from './blueprint.js';
 import { PROGRESS_CONFIG } from './config.js';
 
@@ -10,6 +11,7 @@ const ALL_CHALLENGES = [
     ...BLUEPRINT_LIBRARY,
     ...LEVEL_2_BLUEPRINTS,
     ...LEVEL_3_BLUEPRINTS,
+    ...LEVEL_4_BLUEPRINTS,
 ];
 
 /**
@@ -176,7 +178,7 @@ export class ProgressManager {
             this._challenges[bp.id] = this._defaultRecord(idx === 0);
         });
 
-        [...LEVEL_2_BLUEPRINTS, ...LEVEL_3_BLUEPRINTS].forEach((bp) => {
+        [...LEVEL_2_BLUEPRINTS, ...LEVEL_3_BLUEPRINTS, ...LEVEL_4_BLUEPRINTS].forEach((bp) => {
             this._challenges[bp.id] = this._defaultRecord(false);
         });
     }
@@ -358,6 +360,10 @@ export class ProgressManager {
             unlockedNextLevelNumber = 3;
         } else if (levelNumber === 3 && levelSummary.allCompleted && !this._unlockedLevels[4]) {
             this._unlockedLevels[4] = true;
+            const firstL4 = LEVEL_4_BLUEPRINTS[0];
+            if (firstL4 && this._challenges[firstL4.id]) {
+                this._challenges[firstL4.id].unlocked = true;
+            }
             unlockedNextLevelNumber = 4;
         }
 
@@ -452,6 +458,9 @@ export class ProgressManager {
             }
             if (this.getLevelSummary(3).allCompleted) {
                 this._unlockedLevels[4] = true;
+            }
+            if (this._unlockedLevels[4] && LEVEL_4_BLUEPRINTS[0]) {
+                this._challenges[LEVEL_4_BLUEPRINTS[0].id].unlocked = true;
             }
         } catch {
             // Keep clean defaults if storage is unavailable or invalid.

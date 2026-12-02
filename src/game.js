@@ -219,7 +219,7 @@ export class Game {
 
     _resetLevelAttemptState() {
         const levelCfg = LEVELS_REGISTRY[this.currentLevelNumber] ?? LEVELS_REGISTRY[1];
-        const hasHazards = this.currentLevelNumber >= 2;
+        const hasHazards = this.currentLevelNumber === 2 || this.currentLevelNumber === 3;
 
         this.pantograph.setNodeCount(levelCfg.nodeCount);
         this.tracing.loadBlueprint(this.currentChallengeIndex, this.currentLevelNumber);
@@ -1262,7 +1262,14 @@ export class Game {
             if (isIntro) {
                 const items = overlayIntroList.querySelectorAll('li');
                 if (items.length >= 3) {
-                    if (this.currentLevelNumber === 3 && bp.isFinale) {
+                    if (this.currentLevelNumber === 4) {
+                        items[0].innerHTML =
+                            'Steer the <strong>5-node planetary pantograph</strong> (3 central relay hubs) with mouse drag or <strong>Arrow / WASD</strong>.';
+                        items[1].innerHTML =
+                            'Press <strong>Space</strong> (or click <strong>Draw: Standby</strong>) to trace the celestial blueprint across the flooded orrery dial.';
+                        items[2].innerHTML =
+                            `Align all five linkage stages smoothly and achieve <strong>≥${bp.requiredAccuracy}% accuracy</strong> (2★ ≥90% · 3★ ≥97% in ${bp.parTimeSeconds}s).`;
+                    } else if (this.currentLevelNumber === 3 && bp.isFinale) {
                         items[0].innerHTML =
                             'Trace all <strong>3 connected sections</strong> sequentially: <em>Outer Gear Assembly → Central Clockwork Pattern → Master Coilworks Emblem</em>.';
                         items[1].innerHTML =
@@ -1331,7 +1338,7 @@ export class Game {
             if (hasUnlock) {
                 if (unlockedLevelNum === 4) {
                     unlockBanner.textContent =
-                        'Unlocked: Level 4 — Master Coilworks Finale Conquered!';
+                        'Unlocked: Level 4 — The Flooded Orrery!';
                 } else if (unlockedLevelNum === 3) {
                     unlockBanner.textContent =
                         'Unlocked: Level 3 — The Coilworks Labyrinth!';
@@ -1370,7 +1377,14 @@ export class Game {
                 completeTitle = 'LEVEL 3 COMPLETE — COILWORKS MASTERED';
                 completeSubtitle =
                     `Master Coilworks Blueprint complete! ${this.lastAwardedStars}/3 Stars · Level Total: ${levelSummary.totalStars}/${levelSummary.maxStars} Stars · Score ${levelSummary.totalScore}`;
-                completePrimaryText = 'Continue';
+                completePrimaryText = this.progress.isLevelUnlocked(4)
+                    ? 'Enter Level 4'
+                    : 'Continue';
+            } else if (this.currentLevelNumber === 4) {
+                completeTitle = 'LEVEL 4 COMPLETE';
+                completeSubtitle =
+                    `The Flooded Orrery aligned! (${levelSummary.totalStars}/${levelSummary.maxStars} Stars · Score ${levelSummary.totalScore})`;
+                completePrimaryText = 'View Challenges';
             }
         }
 

@@ -65,6 +65,18 @@ export const LEVEL_3_CONFIG = Object.freeze({
     survivalTimeSeconds: Object.freeze([115, 125, 135, 180]),
 });
 
+export const LEVEL_4_CONFIG = Object.freeze({
+    id: 'level-4-the-flooded-orrery',
+    number: 4,
+    name: 'Level 4 — The Flooded Orrery',
+    shortName: 'The Flooded Orrery',
+    difficulty: 'Hard',
+    theme: 'flooded_orrery',
+    nodeCount: 5,
+    requiredAccuracy: 85,
+    totalChallenges: 3,
+});
+
 export const HAZARD_CONFIG = Object.freeze({
     startupGraceSeconds: 3.0,
     waterCycle: Object.freeze({
@@ -456,6 +468,7 @@ export const LEVELS_REGISTRY = Object.freeze({
     1: LEVEL_1_CONFIG,
     2: LEVEL_2_CONFIG,
     3: LEVEL_3_CONFIG,
+    4: LEVEL_4_CONFIG,
 });
 
 export const SETTINGS_CONFIG = Object.freeze({

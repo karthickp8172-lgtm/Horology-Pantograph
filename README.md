@@ -71,7 +71,14 @@
 ## Phase 11 & Phase 12 — Level 3: Precision Blueprints & Coilworks Finale
 
 - **The Master Coilworks Blueprint (`src/blueprint.js`, `src/tracing.js`)**: Boss-style Challenge 4 for Level 3 divided into three sequential connected sections — *Section 1: Outer Gear Assembly*, *Section 2: Central Clockwork Pattern*, and *Section 3: Master Coilworks Emblem* — requiring sequential section completion while locking finished sections onto the blueprint canvas (`src/renderer.js`).
-- **Escalating Section Hazards & Precision Telemetry (`src/hazards.js`, `src/progress.js`, `src/game.js`)**: Dynamic section speed scaling (`0.88x` → `1.05x` → `1.24x`) across all four moving clockwork obstacles, water cycle, and mainspring coils; endpoint accuracy, missing-section detection, excessive-deviation alerts, 5-part score breakdown, consistent `1★ / 2★ (≥90%) / 3★ (≥97% in Par Time)` ratings, Replay & Continue completion screen, and `Level 4` unlock persisted in `localStorage` upon Finale victory without adding Level 4 gameplay yet.
+- **Escalating Section Hazards & Precision Telemetry (`src/hazards.js`, `src/progress.js`, `src/game.js`)**: Dynamic section speed scaling (`0.88x` → `1.05x` → `1.24x`) across all four moving clockwork obstacles, water cycle, and mainspring coils; endpoint accuracy, missing-section detection, excessive-deviation alerts, 5-part score breakdown, consistent `1★ / 2★ (≥90%) / 3★ (≥97% in Par Time)` ratings, Replay & Continue completion screen, and `Level 4` unlock persisted in `localStorage` upon Finale victory.
+
+## Phase 13 — Level 4: The Flooded Orrery (5-Node Pantograph)
+
+- **Level 4 (`LEVEL_4_CONFIG`)**: *The Flooded Orrery* (`Hard`), unlocked exclusively upon completing all 4 Level 3 challenges while preserving all Level 1–3 gameplay and saved progress.
+- **5-Node Planetary Pantograph (`src/pantograph.js`)**: Four-stage five-node compound linkage (`nodeCount: 5`, `armLengthA/B = 560`) with three illuminated central relay hubs, five highlighted spine control nodes, alternating scissor stages, fixed link lengths, exact `2.50x` homothety scaling, and mouse/keyboard controls.
+- **Flooded Orrery Environment (`src/renderer.js`)**: Rotating concentric astronomical gimbal rings, orbiting brass planetary nodes, celestial gears, calm lower observatory flood basin (advanced water hazards reserved for Phase 14), and illuminated five-node pivot details.
+- **Three Playable Level 4 Challenges (`src/blueprint.js`, `src/menu.js`)**: *Orrery Outer Ring*, *Celestial Gear Map*, and *Flooded Orrery Symbol* integrated into Challenge Select, Level Select, precision scoring, star rating, and `localStorage` persistence.
 
 ## Project Structure
 

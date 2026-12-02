@@ -692,10 +692,187 @@ export const LEVEL_3_BLUEPRINTS = Object.freeze([
     },
 ]);
 
+/**
+ * Three progressive Level 4 challenges engineered for the 5-node planetary pantograph
+ * at 2.50x extension inside The Flooded Orrery.
+ */
+export const LEVEL_4_BLUEPRINTS = Object.freeze([
+    {
+        id: 'level-4-ch-1',
+        levelNumber: 4,
+        challengeNumber: 1,
+        title: 'Orrery Outer Ring',
+        name: 'Level 4 · Ch. 1 — Orrery Outer Ring',
+        difficulty: 'Hard',
+        toleranceLevel: 'Astronomical',
+        description: 'Trace concentric celestial orbital rings and solstice meridian brackets.',
+        recommendedScale: 2.5,
+        miniCenter: { x: 452, y: 402 },
+        requiredAccuracy: 85,
+        toleranceRadius: 16,
+        parTimeSeconds: 65,
+        maxCorrections: 4,
+        shapes: [
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.9,
+                segments: 38,
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.6,
+                segments: 30,
+            },
+            {
+                type: 'line',
+                from: { x: 0, y: -0.9 },
+                to: { x: 0, y: -0.6 },
+            },
+            {
+                type: 'line',
+                from: { x: 0.9, y: 0 },
+                to: { x: 0.6, y: 0 },
+            },
+            {
+                type: 'line',
+                from: { x: 0, y: 0.9 },
+                to: { x: 0, y: 0.6 },
+            },
+            {
+                type: 'line',
+                from: { x: -0.9, y: 0 },
+                to: { x: -0.6, y: 0 },
+            },
+        ],
+    },
+    {
+        id: 'level-4-ch-2',
+        levelNumber: 4,
+        challengeNumber: 2,
+        title: 'Celestial Gear Map',
+        name: 'Level 4 · Ch. 2 — Celestial Gear Map',
+        difficulty: 'Hard+',
+        toleranceLevel: 'Calibrated',
+        description: 'Trace interlocking planetary gears linked along an ecliptic sighting arc.',
+        recommendedScale: 2.5,
+        miniCenter: { x: 452, y: 402 },
+        requiredAccuracy: 85,
+        toleranceRadius: 15,
+        parTimeSeconds: 75,
+        maxCorrections: 4,
+        shapes: [
+            {
+                type: 'polygon',
+                points: buildGearPolygon(-0.18, 0.14, 0.56, 0.42, 10),
+            },
+            {
+                type: 'polygon',
+                points: buildGearPolygon(0.56, -0.44, 0.3, 0.21, 7),
+            },
+            {
+                type: 'arc',
+                cx: -0.18,
+                cy: 0.14,
+                r: 0.78,
+                startAngle: -Math.PI * 0.65,
+                endAngle: Math.PI * 0.25,
+                segments: 28,
+            },
+            {
+                type: 'line',
+                from: { x: -0.18, y: 0.14 },
+                to: { x: 0.56, y: -0.44 },
+            },
+        ],
+    },
+    {
+        id: 'level-4-ch-3',
+        levelNumber: 4,
+        challengeNumber: 3,
+        title: 'Flooded Orrery Symbol',
+        name: 'Level 4 · Ch. 3 — Flooded Orrery Symbol',
+        difficulty: 'Master',
+        toleranceLevel: 'Sovereign',
+        description: 'Trace the submerged astrolabe crest with star rays, tide crescents, and octagonal bezel.',
+        recommendedScale: 2.5,
+        miniCenter: { x: 452, y: 402 },
+        requiredAccuracy: 85,
+        toleranceRadius: 14,
+        parTimeSeconds: 85,
+        maxCorrections: 4,
+        shapes: [
+            {
+                type: 'polygon',
+                points: [
+                    { x: 0, y: -0.92 },
+                    { x: 0.65, y: -0.65 },
+                    { x: 0.92, y: 0 },
+                    { x: 0.65, y: 0.65 },
+                    { x: 0, y: 0.92 },
+                    { x: -0.65, y: 0.65 },
+                    { x: -0.92, y: 0 },
+                    { x: -0.65, y: -0.65 },
+                ],
+            },
+            {
+                type: 'arc',
+                cx: 0,
+                cy: 0,
+                r: 0.64,
+                startAngle: -Math.PI * 0.85,
+                endAngle: -Math.PI * 0.15,
+                segments: 22,
+            },
+            {
+                type: 'arc',
+                cx: 0,
+                cy: 0,
+                r: 0.64,
+                startAngle: Math.PI * 0.15,
+                endAngle: Math.PI * 0.85,
+                segments: 22,
+            },
+            {
+                type: 'polygon',
+                points: [
+                    { x: 0, y: -0.5 },
+                    { x: 0.12, y: -0.16 },
+                    { x: 0.42, y: -0.42 },
+                    { x: 0.16, y: -0.12 },
+                    { x: 0.5, y: 0 },
+                    { x: 0.16, y: 0.12 },
+                    { x: 0.42, y: 0.42 },
+                    { x: 0.12, y: 0.16 },
+                    { x: 0, y: 0.5 },
+                    { x: -0.12, y: 0.16 },
+                    { x: -0.42, y: 0.42 },
+                    { x: -0.16, y: 0.12 },
+                    { x: -0.5, y: 0 },
+                    { x: -0.16, y: -0.12 },
+                    { x: -0.42, y: -0.42 },
+                    { x: -0.12, y: -0.16 },
+                ],
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.16,
+                segments: 16,
+            },
+        ],
+    },
+]);
+
 export const LEVEL_BLUEPRINTS = Object.freeze({
     1: BLUEPRINT_LIBRARY,
     2: LEVEL_2_BLUEPRINTS,
     3: LEVEL_3_BLUEPRINTS,
+    4: LEVEL_4_BLUEPRINTS,
 });
 
 /**
@@ -907,7 +1084,12 @@ function buildGeometryForShapes(shapes, miniCenter, miniRadius, targetCenter, ta
  */
 export function createBlueprintInstance(idOrIndex = 0, placement = {}) {
     const levelList = getBlueprintsForLevel(placement.levelNumber ?? 1);
-    const allBlueprints = [...BLUEPRINT_LIBRARY, ...LEVEL_2_BLUEPRINTS, ...LEVEL_3_BLUEPRINTS];
+    const allBlueprints = [
+        ...BLUEPRINT_LIBRARY,
+        ...LEVEL_2_BLUEPRINTS,
+        ...LEVEL_3_BLUEPRINTS,
+        ...LEVEL_4_BLUEPRINTS,
+    ];
 
     let template = levelList[0];
     if (typeof idOrIndex === 'number') {

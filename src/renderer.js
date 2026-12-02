@@ -32,6 +32,7 @@ export class Renderer {
         this._staticLayer = null;
         this._risingChamberStaticLayer = null;
         this._coilworksStaticLayer = null;
+        this._orreryStaticLayer = null;
         this._motes = this._createDustMotes(26);
         this.resize();
     }
@@ -140,7 +141,9 @@ export class Renderer {
             offsetY + shake.y * scale
         );
 
-        if (viewState.theme === 'coilworks_labyrinth') {
+        if (viewState.theme === 'flooded_orrery') {
+            this._renderFloodedOrreryEnvironment(ctx, viewState);
+        } else if (viewState.theme === 'coilworks_labyrinth') {
             this._renderCoilworksLabyrinthEnvironment(ctx, viewState);
         } else if (viewState.theme === 'rising_chamber') {
             this._renderRisingChamberEnvironment(ctx, viewState);
@@ -1034,6 +1037,159 @@ export class Renderer {
         }
 
         this._coilworksStaticLayer = offscreen;
+        return offscreen;
+    }
+
+    /**
+     * Renders the Phase 13 Flooded Orrery observatory environment:
+     * concentric rotating astronomical rings, planetary brass gears, calm flooded water mirror,
+     * and celestial lighting (advanced water hazards reserved for Phase 14).
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} viewState
+     */
+    _renderFloodedOrreryEnvironment(ctx, viewState) {
+        const staticLayer = this._getOrreryStaticLayer();
+
+        ctx.save();
+        ctx.translate(viewState.cameraOffset.x, viewState.cameraOffset.y);
+        ctx.drawImage(staticLayer, 0, 0);
+
+        const orreryCenter = { x: 800, y: 300 };
+
+        // Rotating celestial gear mechanisms behind the orrery
+        const orreryGears = [
+            { x: 215, y: 245, outerRadius: 112, innerRadius: 24, teeth: 28, toothDepth: 9, spokes: 6, speed: 0.11, tone: 'bronze' },
+            { x: 465, y: 260, outerRadius: 68, innerRadius: 16, teeth: 18, toothDepth: 7, spokes: 5, speed: -0.18, tone: 'brass' },
+            { x: 800, y: 300, outerRadius: 176, innerRadius: 34, teeth: 44, toothDepth: 11, spokes: 8, speed: 0.06, tone: 'brass' },
+            { x: 1025, y: 255, outerRadius: 84, innerRadius: 20, teeth: 22, toothDepth: 8, spokes: 6, speed: -0.14, tone: 'gold' },
+            { x: 640, y: 465, outerRadius: 86, innerRadius: 20, teeth: 24, toothDepth: 8, spokes: 5, speed: -0.12, tone: 'copper' },
+        ];
+        for (const gear of orreryGears) {
+            this._drawGear(ctx, gear, viewState.clockTime * gear.speed);
+        }
+
+        // Concentric rotating astronomical gimbal rings & orbiting planetary brass nodes
+        const rings = [
+            { radius: 214, width: 5, speed: 0.09, ticks: 36, planetAngle: 0.4 },
+            { radius: 162, width: 4, speed: -0.15, ticks: 24, planetAngle: 2.1 },
+            { radius: 112, width: 3, speed: 0.24, ticks: 16, planetAngle: 4.0 },
+        ];
+        for (const ring of rings) {
+            const rot = viewState.clockTime * ring.speed;
+            ctx.save();
+            ctx.translate(orreryCenter.x, orreryCenter.y);
+            ctx.rotate(rot);
+
+            ctx.strokeStyle = 'rgba(235, 202, 122, 0.34)';
+            ctx.lineWidth = ring.width;
+            ctx.beginPath();
+            ctx.arc(0, 0, ring.radius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(130, 212, 232, 0.25)';
+            ctx.lineWidth = 1.2;
+            for (let i = 0; i < ring.ticks; i++) {
+                const a = (i / ring.ticks) * Math.PI * 2;
+                ctx.beginPath();
+                ctx.moveTo(Math.cos(a) * (ring.radius - 6), Math.sin(a) * (ring.radius - 6));
+                ctx.lineTo(Math.cos(a) * (ring.radius + 6), Math.sin(a) * (ring.radius + 6));
+                ctx.stroke();
+            }
+
+            // Orbiting brass planet satellite
+            const px = Math.cos(ring.planetAngle) * ring.radius;
+            const py = Math.sin(ring.planetAngle) * ring.radius;
+            ctx.fillStyle = PALETTE.goldHighlight;
+            ctx.beginPath();
+            ctx.arc(px, py, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#33200f';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // Flooded lower water basin (visual observatory channel only in Phase 13)
+        const basinY = 556;
+        const basinGrad = ctx.createLinearGradient(0, basinY, 0, 720);
+        basinGrad.addColorStop(0, 'rgba(36, 118, 146, 0.36)');
+        basinGrad.addColorStop(0.5, 'rgba(18, 66, 88, 0.62)');
+        basinGrad.addColorStop(1, 'rgba(8, 28, 42, 0.88)');
+        ctx.fillStyle = basinGrad;
+        ctx.fillRect(108, basinY, this.logicalWidth - 216, 720 - basinY);
+
+        ctx.strokeStyle = 'rgba(155, 232, 248, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let x = 108; x <= this.logicalWidth - 108; x += 18) {
+            const wy = basinY + Math.sin(x * 0.04 + viewState.ambientTime * 2.1) * 2.5;
+            if (x === 108) ctx.moveTo(x, wy);
+            else ctx.lineTo(x, wy);
+        }
+        ctx.stroke();
+
+        // Chamber pillars & side observation walkways (without active levers in Phase 13)
+        for (const px of [72, 1172]) {
+            const pGrad = ctx.createLinearGradient(px, 0, px + 36, 0);
+            pGrad.addColorStop(0, '#23323e');
+            pGrad.addColorStop(0.5, '#7e6338');
+            pGrad.addColorStop(1, '#1a232b');
+            ctx.fillStyle = pGrad;
+            ctx.fillRect(px, 60, 36, 565);
+            ctx.strokeStyle = 'rgba(155, 232, 248, 0.25)';
+            ctx.strokeRect(px, 60, 36, 565);
+        }
+
+        ctx.restore();
+        this._drawChamberAtmosphere(ctx, viewState.ambientTime, null);
+        this._drawDustMotes(ctx, viewState.ambientTime);
+        this._drawVignette(ctx);
+    }
+
+    _getOrreryStaticLayer() {
+        if (this._orreryStaticLayer) {
+            return this._orreryStaticLayer;
+        }
+        const offscreen = document.createElement('canvas');
+        offscreen.width = this.logicalWidth;
+        offscreen.height = this.logicalHeight;
+        const ctx = offscreen.getContext('2d');
+        if (!ctx) {
+            return offscreen;
+        }
+
+        const w = this.logicalWidth;
+        const h = this.logicalHeight;
+        const bgGrad = ctx.createRadialGradient(780, 300, 70, 640, 360, 780);
+        bgGrad.addColorStop(0, '#102430');
+        bgGrad.addColorStop(0.55, '#0c1620');
+        bgGrad.addColorStop(1, '#070a10');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Celestial azimuth grid & compass meridians
+        ctx.strokeStyle = 'rgba(130, 212, 232, 0.06)';
+        ctx.lineWidth = 1;
+        for (let r = 90; r <= 540; r += 90) {
+            ctx.beginPath();
+            ctx.arc(800, 300, r, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        for (let a = 0; a < Math.PI; a += Math.PI / 6) {
+            ctx.beginPath();
+            ctx.moveTo(800 - Math.cos(a) * 560, 300 - Math.sin(a) * 560);
+            ctx.lineTo(800 + Math.cos(a) * 560, 300 + Math.sin(a) * 560);
+            ctx.stroke();
+        }
+
+        // Brass observatory overhead dome arches
+        ctx.strokeStyle = 'rgba(229, 190, 107, 0.22)';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(640, 560, 520, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+
+        this._orreryStaticLayer = offscreen;
         return offscreen;
     }
 
@@ -2286,12 +2442,18 @@ export class Renderer {
         ctx.save();
         ctx.translate(joint.x, joint.y);
 
-        // Active elbows emit a subtle warm highlight ring; passive guide collars stay muted
+        // Active elbows and 5-node spine control nodes emit a warm highlight ring
         if (isActive && isElbow) {
             ctx.strokeStyle = 'rgba(248, 223, 156, 0.45)';
             ctx.lineWidth = 1.6;
             ctx.beginPath();
             ctx.arc(0, 0, radius + 3.5, 0, Math.PI * 2);
+            ctx.stroke();
+        } else if (isActive && !isElbow) {
+            ctx.strokeStyle = 'rgba(130, 212, 232, 0.65)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(0, 0, radius + 3.2, 0, Math.PI * 2);
             ctx.stroke();
         }
 

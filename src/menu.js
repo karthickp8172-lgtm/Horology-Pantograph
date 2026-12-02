@@ -87,6 +87,13 @@ export class MenuController {
         );
         this._level3LockBadge = this.menuLayer.querySelector('#level-3-lock-badge');
 
+        this._level4Card = this.menuLayer.querySelector('#level-4-card');
+        this._level4ProgressSummary = this.menuLayer.querySelector('#level-4-progress-summary');
+        this._level4PlayBtn = /** @type {HTMLButtonElement | null} */ (
+            this.menuLayer.querySelector('#level-select-play-4')
+        );
+        this._level4LockBadge = this.menuLayer.querySelector('#level-4-lock-badge');
+
         this._challengesEyebrow = this.menuLayer.querySelector('#challenges-level-eyebrow');
         this._tabLevel1 = /** @type {HTMLButtonElement | null} */ (
             this.menuLayer.querySelector('#tab-level-1')
@@ -96,6 +103,9 @@ export class MenuController {
         );
         this._tabLevel3 = /** @type {HTMLButtonElement | null} */ (
             this.menuLayer.querySelector('#tab-level-3')
+        );
+        this._tabLevel4 = /** @type {HTMLButtonElement | null} */ (
+            this.menuLayer.querySelector('#tab-level-4')
         );
         this._challengeCardsList = this.menuLayer.querySelector('#challenge-cards-list');
         this._summaryCompleted = this.menuLayer.querySelector('#summary-completed');
@@ -268,6 +278,7 @@ export class MenuController {
         const summary = this.progress.getLevelSummary(this.activeLevelNumber);
         const level2Unlocked = this.progress.isLevelUnlocked(2);
         const level3Unlocked = this.progress.isLevelUnlocked(3);
+        const level4Unlocked = this.progress.isLevelUnlocked(4);
 
         if (this._challengesEyebrow) {
             this._challengesEyebrow.textContent = `${levelCfg.name} · ${levelCfg.difficulty}`;
@@ -288,6 +299,13 @@ export class MenuController {
             this._tabLevel3.textContent = level3Unlocked
                 ? 'Level 3 · Coilworks'
                 : 'Level 3 (Locked)';
+        }
+        if (this._tabLevel4) {
+            this._tabLevel4.disabled = !level4Unlocked;
+            this._tabLevel4.classList.toggle('is-active', this.activeLevelNumber === 4);
+            this._tabLevel4.textContent = level4Unlocked
+                ? 'Level 4 · Flooded Orrery'
+                : 'Level 4 (Locked)';
         }
 
         if (this._summaryCompleted) {
@@ -450,6 +468,31 @@ export class MenuController {
             } else {
                 this._level3ProgressSummary.textContent =
                     'Operate the extended 4-node mechanism inside the Coilworks Labyrinth.';
+            }
+        }
+
+        const l4 = this.progress.getLevelSummary(4);
+        if (this._level4Card) {
+            this._level4Card.classList.toggle('level-card-ready', l4.unlocked);
+            this._level4Card.classList.toggle('level-card-locked', !l4.unlocked);
+            this._level4Card.setAttribute('aria-disabled', String(!l4.unlocked));
+        }
+        if (this._level4PlayBtn) {
+            this._level4PlayBtn.hidden = !l4.unlocked;
+        }
+        if (this._level4LockBadge) {
+            this._level4LockBadge.hidden = l4.unlocked;
+        }
+        if (this._level4ProgressSummary) {
+            if (!l4.unlocked) {
+                this._level4ProgressSummary.textContent =
+                    'Complete all 4 Level 3 challenges to unlock.';
+            } else if (l4.completedCount > 0) {
+                this._level4ProgressSummary.textContent =
+                    `Completed: ${l4.completedCount}/${l4.totalChallenges} · Stars: ${l4.totalStars}/${l4.maxStars} · Score: ${l4.totalScore}`;
+            } else {
+                this._level4ProgressSummary.textContent =
+                    'Master the 5-node celestial mechanism across 3 Flooded Orrery blueprints.';
             }
         }
     }

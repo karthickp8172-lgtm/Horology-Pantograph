@@ -64,9 +64,9 @@ export function solveTwoLinkIK(origin, target, lenA, lenB, elbowSign = -1) {
 const TOPOLOGY_DESCRIPTORS = Object.freeze({
     2: Object.freeze({ nodeCount: 2, stageCount: 1, label: 'Two-Node Parallelogram' }),
     3: Object.freeze({ nodeCount: 3, stageCount: 2, label: 'Three-Node Compound Linkage' }),
-    4: Object.freeze({ nodeCount: 4, stageCount: 2, label: 'Four-Node Compound Linkage' }),
-    5: Object.freeze({ nodeCount: 5, stageCount: 2, label: 'Five-Node Asymmetric Linkage' }),
-    6: Object.freeze({ nodeCount: 6, stageCount: 3, label: 'Six-Node Multi-Stage Linkage' }),
+    4: Object.freeze({ nodeCount: 4, stageCount: 3, label: 'Four-Node Compound Linkage' }),
+    5: Object.freeze({ nodeCount: 5, stageCount: 4, label: 'Five-Node Orrery Linkage' }),
+    6: Object.freeze({ nodeCount: 6, stageCount: 5, label: 'Six-Node Multi-Stage Linkage' }),
 });
 
 /**
@@ -129,6 +129,7 @@ export class PantographEngine {
         this.isStunned = false;
         this._targetWasClamped = false;
         this._quadJoints = null;
+        this._pentaJoints = null;
 
         this.lastInputDelta = { x: 0, y: 0 };
         this.lastOutputDelta = { x: 0, y: 0 };
@@ -153,8 +154,11 @@ export class PantographEngine {
         this.nodeCount = safeCount;
         this.topology = TOPOLOGY_DESCRIPTORS[safeCount] ?? TOPOLOGY_DESCRIPTORS[2];
 
-        // 4-node compound linkages extend primary reach for wider Coilworks scaling.
-        if (safeCount >= 4) {
+        // 5-node and 4-node compound linkages extend reach for Orrery and Coilworks scaling.
+        if (safeCount >= 5) {
+            this.armLengthA = 560;
+            this.armLengthB = 560;
+        } else if (safeCount === 4) {
             this.armLengthA = 500;
             this.armLengthB = 500;
         } else {
@@ -413,7 +417,77 @@ export class PantographEngine {
     _solveGeometry() {
         const { segmentA, segmentB } = this.getReachLimits();
 
-        if (this.nodeCount >= 4) {
+        if (this.nodeCount >= 5) {
+            const quarterSegA = segmentA * 0.25;
+            const quarterSegB = segmentB * 0.25;
+            const spine = [this.anchor];
+            for (let i = 1; i <= 3; i++) {
+                const frac = i * 0.25;
+                spine.push({
+                    x: this.anchor.x + (this.input.x - this.anchor.x) * frac,
+                    y: this.anchor.y + (this.input.y - this.anchor.y) * frac,
+                });
+            }
+            spine.push({ ...this.input });
+
+            const scalePoint = (pt) => ({
+                x: this.anchor.x + (pt.x - this.anchor.x) * this.scale,
+                y: this.anchor.y + (pt.y - this.anchor.y) * this.scale,
+            });
+
+            const collarsB = [];
+            const elbowsA = [];
+            const relays = [];
+            const collarsC = [];
+
+            for (let s = 0; s < 4; s++) {
+                const fromPt = spine[s];
+                const toPt = spine[s + 1];
+                const sign = s % 2 === 0 ? -1 : 1;
+                const collarB = solveTwoLinkIK(fromPt, toPt, quarterSegA, quarterSegB, sign);
+                const elbowA = scalePoint(collarB);
+                const collarC = {
+                    x: elbowA.x + (toPt.x - collarB.x),
+                    y: elbowA.y + (toPt.y - collarB.y),
+                };
+                collarsB.push(collarB);
+                elbowsA.push(elbowA);
+                collarsC.push(collarC);
+                if (s < 3) {
+                    relays.push(scalePoint(toPt));
+                }
+            }
+
+            const output = scalePoint(this.input);
+            this.output.x = output.x;
+            this.output.y = output.y;
+
+            this._pentaJoints = {
+                anchor: { ...this.anchor },
+                spine,
+                collarsB,
+                elbowsA,
+                relays,
+                collarsC,
+                input: { ...this.input },
+                output: { ...this.output },
+            };
+            this._quadJoints = null;
+            this._compoundJoints = null;
+            this.joints = {
+                anchor: { ...this.anchor },
+                collarB: collarsB[0],
+                elbowA: elbowsA[0],
+                collarC: collarsC[3],
+                input: { ...this.input },
+                output: { ...this.output },
+            };
+            return;
+        }
+
+        this._pentaJoints = null;
+
+        if (this.nodeCount === 4) {
             const thirdSegA = segmentA / 3;
             const thirdSegB = segmentB / 3;
 
@@ -633,7 +707,60 @@ export class PantographEngine {
         const reach = this.getReachLimits();
         const isLive = !this.isStunned;
 
-        if (this.nodeCount >= 4 && this._quadJoints) {
+        if (this.nodeCount >= 5 && this._pentaJoints) {
+            const p = this._pentaJoints;
+            const joints = [{ id: 'anchor', role: 'anchor', active: true, x: p.anchor.x, y: p.anchor.y }];
+            const arms = [];
+
+            for (let s = 0; s < 4; s++) {
+                const startPrimary = s === 0 ? p.anchor : p.relays[s - 1];
+                const endPrimary = s < 3 ? p.relays[s] : p.output;
+                const spineMid = p.spine[s + 1];
+
+                arms.push(
+                    { id: `primary-a${s + 1}`, from: startPrimary, to: p.elbowsA[s], kind: 'primary', graduated: true },
+                    { id: `primary-b${s + 1}`, from: p.elbowsA[s], to: endPrimary, kind: 'primary', graduated: true },
+                    { id: `linkage-b${s + 1}-m`, from: p.collarsB[s], to: spineMid, kind: 'secondary', graduated: false },
+                    { id: `linkage-m-c${s + 1}`, from: spineMid, to: p.collarsC[s], kind: 'secondary', graduated: false }
+                );
+
+                joints.push(
+                    { id: `collarB${s + 1}`, role: 'pivot', active: false, x: p.collarsB[s].x, y: p.collarsB[s].y },
+                    { id: `elbowA${s + 1}`, role: 'elbow', active: isLive, x: p.elbowsA[s].x, y: p.elbowsA[s].y },
+                    { id: `collarC${s + 1}`, role: 'pivot', active: false, x: p.collarsC[s].x, y: p.collarsC[s].y }
+                );
+                if (s < 3) {
+                    joints.push(
+                        { id: `m${s + 1}`, role: 'pivot', active: isLive, x: spineMid.x, y: spineMid.y },
+                        { id: `relay${s + 1}`, role: 'relay', active: isLive, x: p.relays[s].x, y: p.relays[s].y }
+                    );
+                }
+            }
+            joints.push(
+                { id: 'input', role: 'input', active: isLive, x: p.input.x, y: p.input.y },
+                { id: 'output', role: 'output', active: isLive, x: p.output.x, y: p.output.y }
+            );
+
+            return {
+                nodeCount: this.nodeCount,
+                topologyLabel: this.topology.label,
+                scale: this.scale,
+                anchor: p.anchor,
+                input: p.input,
+                output: p.output,
+                joints,
+                arms,
+                reachLimits: reach,
+                isDragging: this.isDragging,
+                isHovered: this.isHovered,
+                isConstrained: this.isConstrained,
+                isStunned: this.isStunned,
+                inputTrail: this.inputTrail,
+                outputTrail: this.outputTrail,
+            };
+        }
+
+        if (this.nodeCount === 4 && this._quadJoints) {
             const q = this._quadJoints;
             return {
                 nodeCount: this.nodeCount,
@@ -761,7 +888,47 @@ export class PantographEngine {
      * Exposes mathematical invariant metrics for verification and debugging.
      */
     getDiagnostics() {
-        if (this.nodeCount >= 4 && this._quadJoints) {
+        if (this.nodeCount >= 5 && this._pentaJoints) {
+            const p = this._pentaJoints;
+            const quarterA = this.armLengthA * 0.25;
+            const quarterB = this.armLengthB * 0.25;
+            let armALength = 0;
+            let armBLength = 0;
+            let armAError = 0;
+            let armBError = 0;
+
+            for (let s = 0; s < 4; s++) {
+                const fromPt = s === 0 ? p.anchor : p.relays[s - 1];
+                const toPt = s < 3 ? p.relays[s] : p.output;
+                const segA = distanceBetween(fromPt, p.elbowsA[s]);
+                const segB = distanceBetween(p.elbowsA[s], toPt);
+                armALength += segA;
+                armBLength += segB;
+                armAError = Math.max(armAError, Math.abs(segA - quarterA));
+                armBError = Math.max(armBError, Math.abs(segB - quarterB));
+            }
+
+            const distIn = distanceBetween(p.anchor, p.input);
+            const distOut = distanceBetween(p.anchor, p.output);
+            const measuredScaleRatio = distIn > 1e-6 ? distOut / distIn : this.scale;
+            const cross =
+                (p.input.x - p.anchor.x) * (p.output.y - p.anchor.y) -
+                (p.input.y - p.anchor.y) * (p.output.x - p.anchor.x);
+
+            return {
+                nodeCount: this.nodeCount,
+                armALength,
+                armBLength,
+                armAError,
+                armBError,
+                expectedScale: this.scale,
+                measuredScaleRatio,
+                scaleError: Math.abs(measuredScaleRatio - this.scale),
+                collinearityError: Math.abs(cross),
+            };
+        }
+
+        if (this.nodeCount === 4 && this._quadJoints) {
             const q = this._quadJoints;
             const thirdA = this.armLengthA / 3;
             const thirdB = this.armLengthB / 3;
