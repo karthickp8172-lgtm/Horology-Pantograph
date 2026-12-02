@@ -60,7 +60,7 @@ export const LEVEL_3_CONFIG = Object.freeze({
     difficulty: 'Medium-Hard',
     theme: 'coilworks_labyrinth',
     nodeCount: 4,
-    requiredAccuracy: 84,
+    requiredAccuracy: 85,
     totalChallenges: 3,
     survivalTimeSeconds: Object.freeze([115, 125, 135]),
 });
@@ -513,9 +513,12 @@ export const BLUEPRINT_CONFIG = Object.freeze({
     sampleSpacingPx: 8,
     toleranceRadiusPx: 18,
     maxToleranceRadiusPx: 34,
+    excessiveDeviationMultiplier: 1.85,
+    endpointToleranceMultiplier: 1.25,
     minSampleRecordDistance: 4,
     completionCoverageThreshold: 0.88,
     requiredAccuracyThreshold: 0.75,
+    defaultMaxCorrections: 3,
 });
 
 /**

@@ -346,7 +346,7 @@ export const LEVEL_2_BLUEPRINTS = Object.freeze([
 ]);
 
 /**
- * Three advanced Level 3 challenges engineered for the 4-node pantograph
+ * Three upgraded precision Level 3 challenges engineered for the 4-node pantograph
  * at 2.50x extension inside The Coilworks Labyrinth.
  */
 export const LEVEL_3_BLUEPRINTS = Object.freeze([
@@ -357,20 +357,33 @@ export const LEVEL_3_BLUEPRINTS = Object.freeze([
         title: 'The Gear Bridge',
         name: 'Level 3 · Ch. 1 — The Gear Bridge',
         difficulty: 'Medium-Hard',
-        description: 'Trace interconnected gear outlines spanning the coilworks bridge.',
+        toleranceLevel: 'Calibrated',
+        description: 'Trace interconnected multi-sized gears linked by structural bridge struts.',
         recommendedScale: 2.5,
         miniCenter: { x: 445, y: 405 },
-        requiredAccuracy: 84,
+        requiredAccuracy: 85,
         toleranceRadius: 16,
-        parTimeSeconds: 60,
+        parTimeSeconds: 65,
+        maxCorrections: 3,
         shapes: [
             {
                 type: 'polygon',
-                points: buildGearPolygon(-0.46, 0, 0.44, 0.31, 7),
+                points: buildGearPolygon(-0.46, 0.08, 0.44, 0.31, 8),
+            },
+            {
+                type: 'circle',
+                cx: -0.46,
+                cy: 0.08,
+                r: 0.14,
+                segments: 16,
             },
             {
                 type: 'polygon',
-                points: buildGearPolygon(0.46, 0, 0.44, 0.31, 7),
+                points: buildGearPolygon(0.46, 0.08, 0.35, 0.24, 7),
+            },
+            {
+                type: 'polygon',
+                points: buildGearPolygon(0, -0.44, 0.23, 0.15, 6),
             },
             {
                 type: 'line',
@@ -379,8 +392,8 @@ export const LEVEL_3_BLUEPRINTS = Object.freeze([
             },
             {
                 type: 'line',
-                from: { x: -0.46, y: 0.44 },
-                to: { x: 0.46, y: 0.44 },
+                from: { x: -0.46, y: 0.52 },
+                to: { x: 0.46, y: 0.52 },
             },
         ],
     },
@@ -391,43 +404,70 @@ export const LEVEL_3_BLUEPRINTS = Object.freeze([
         title: 'The Mechanical Compass',
         name: 'Level 3 · Ch. 2 — The Mechanical Compass',
         difficulty: 'Hard',
-        description: 'Trace precise compass angles and sweeping calibrated arcs.',
+        toleranceLevel: 'Strict',
+        description: 'Trace symmetrical compass arcs, calibrated dial rings, and precise angular tips.',
         recommendedScale: 2.5,
         miniCenter: { x: 445, y: 405 },
-        requiredAccuracy: 86,
+        requiredAccuracy: 85,
         toleranceRadius: 15,
-        parTimeSeconds: 65,
+        parTimeSeconds: 70,
+        maxCorrections: 3,
         shapes: [
             {
                 type: 'arc',
                 cx: 0,
                 cy: 0,
                 r: 0.88,
-                startAngle: Math.PI * 0.2,
-                endAngle: Math.PI * 1.8,
-                segments: 30,
+                startAngle: -Math.PI * 0.86,
+                endAngle: -Math.PI * 0.14,
+                segments: 24,
             },
             {
                 type: 'arc',
                 cx: 0,
                 cy: 0,
+                r: 0.88,
+                startAngle: Math.PI * 0.14,
+                endAngle: Math.PI * 0.86,
+                segments: 24,
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
                 r: 0.48,
-                startAngle: -Math.PI * 0.75,
-                endAngle: Math.PI * 0.75,
-                segments: 22,
+                segments: 28,
             },
             {
                 type: 'polygon',
                 points: [
                     { x: 0, y: -0.92 },
-                    { x: 0.2, y: -0.14 },
-                    { x: 0.84, y: 0 },
-                    { x: 0.2, y: 0.14 },
+                    { x: 0.17, y: -0.22 },
+                    { x: 0.54, y: -0.54 },
+                    { x: 0.22, y: -0.17 },
+                    { x: 0.9, y: 0 },
+                    { x: 0.22, y: 0.17 },
+                    { x: 0.54, y: 0.54 },
+                    { x: 0.17, y: 0.22 },
                     { x: 0, y: 0.92 },
-                    { x: -0.2, y: 0.14 },
-                    { x: -0.84, y: 0 },
-                    { x: -0.2, y: -0.14 },
+                    { x: -0.17, y: 0.22 },
+                    { x: -0.54, y: 0.54 },
+                    { x: -0.22, y: 0.17 },
+                    { x: -0.9, y: 0 },
+                    { x: -0.22, y: -0.17 },
+                    { x: -0.54, y: -0.54 },
+                    { x: -0.17, y: -0.22 },
                 ],
+            },
+            {
+                type: 'line',
+                from: { x: -0.88, y: 0 },
+                to: { x: -0.48, y: 0 },
+            },
+            {
+                type: 'line',
+                from: { x: 0.48, y: 0 },
+                to: { x: 0.88, y: 0 },
             },
         ],
     },
@@ -438,12 +478,14 @@ export const LEVEL_3_BLUEPRINTS = Object.freeze([
         title: 'The Coilworks Emblem',
         name: 'Level 3 · Ch. 3 — The Coilworks Emblem',
         difficulty: 'Expert',
-        description: 'Trace a complex multi-section horological crest.',
+        toleranceLevel: 'Masterwork',
+        description: 'Trace interlocking hexagonal armor, escapement teeth, core jewel, and diagonal braces.',
         recommendedScale: 2.5,
         miniCenter: { x: 445, y: 405 },
-        requiredAccuracy: 88,
+        requiredAccuracy: 85,
         toleranceRadius: 14,
-        parTimeSeconds: 75,
+        parTimeSeconds: 80,
+        maxCorrections: 3,
         shapes: [
             {
                 type: 'polygon',
@@ -458,7 +500,14 @@ export const LEVEL_3_BLUEPRINTS = Object.freeze([
             },
             {
                 type: 'polygon',
-                points: buildGearPolygon(0, 0, 0.54, 0.39, 8),
+                points: buildGearPolygon(0, 0, 0.56, 0.41, 10),
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.2,
+                segments: 18,
             },
             {
                 type: 'line',
@@ -469,6 +518,11 @@ export const LEVEL_3_BLUEPRINTS = Object.freeze([
                 type: 'line',
                 from: { x: -0.78, y: 0.45 },
                 to: { x: 0.78, y: -0.45 },
+            },
+            {
+                type: 'line',
+                from: { x: 0, y: -0.9 },
+                to: { x: 0, y: 0.9 },
             },
         ],
     },
@@ -674,16 +728,34 @@ export function createBlueprintInstance(idOrIndex = 0, placement = {}) {
     );
 
     const targetSegments = [];
-    for (const poly of targetPolylines) {
-        for (let i = 1; i < poly.points.length; i++) {
+    const targetEndpoints = [];
+    for (let pathIndex = 0; pathIndex < targetPolylines.length; pathIndex++) {
+        const poly = targetPolylines[pathIndex];
+        const pts = poly.points;
+        for (let i = 1; i < pts.length; i++) {
             targetSegments.push({
-                a: poly.points[i - 1],
-                b: poly.points[i],
+                a: pts[i - 1],
+                b: pts[i],
+                pathIndex,
             });
+        }
+        if (pts.length >= 2) {
+            if (poly.closed) {
+                targetEndpoints.push({ x: pts[0].x, y: pts[0].y, hit: false, minDist: Infinity });
+                const midIdx = Math.floor(pts.length / 2);
+                targetEndpoints.push({ x: pts[midIdx].x, y: pts[midIdx].y, hit: false, minDist: Infinity });
+            } else {
+                targetEndpoints.push({ x: pts[0].x, y: pts[0].y, hit: false, minDist: Infinity });
+                const last = pts[pts.length - 1];
+                targetEndpoints.push({ x: last.x, y: last.y, hit: false, minDist: Infinity });
+            }
         }
     }
 
     const toleranceRadius = template.toleranceRadius ?? BLUEPRINT_CONFIG.toleranceRadiusPx;
+    const maxToleranceRadius = Math.round(
+        toleranceRadius * (BLUEPRINT_CONFIG.excessiveDeviationMultiplier ?? 1.85)
+    );
 
     return {
         id: template.id,
@@ -691,12 +763,14 @@ export function createBlueprintInstance(idOrIndex = 0, placement = {}) {
         title: template.title ?? template.name,
         name: template.name,
         difficulty: template.difficulty ?? 'Easy',
+        toleranceLevel: template.toleranceLevel ?? 'Standard',
         description: template.description ?? '',
         recommendedScale: targetScale,
         requiredAccuracy: template.requiredAccuracy,
         toleranceRadius,
-        maxToleranceRadius: toleranceRadius + 14,
+        maxToleranceRadius: Math.max(toleranceRadius + 12, maxToleranceRadius),
         parTimeSeconds: template.parTimeSeconds ?? 45,
+        maxCorrections: template.maxCorrections ?? BLUEPRINT_CONFIG.defaultMaxCorrections ?? 3,
         miniCenter,
         miniRadius,
         targetCenter,
@@ -705,5 +779,6 @@ export function createBlueprintInstance(idOrIndex = 0, placement = {}) {
         targetPolylines,
         targetSegments,
         targetSamples,
+        targetEndpoints,
     };
 }

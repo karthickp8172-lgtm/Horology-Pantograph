@@ -13,37 +13,87 @@ const ALL_CHALLENGES = [
 ];
 
 /**
- * Computes mechanical gear stars (1–3) relative to a challenge's required accuracy.
+ * Computes mechanical gear stars (1–3) using consistent Phase 11 thresholds:
+ * - 1 star: challenge completed (accuracy >= requiredAccuracy)
+ * - 2 stars: at least 90% accuracy
+ * - 3 stars: at least 97% accuracy AND completed within target par time
  * @param {number} accuracyPercent
  * @param {number} [requiredAccuracy=80]
+ * @param {number} [elapsedSeconds=Infinity]
+ * @param {number} [parTimeSeconds=Infinity]
  * @returns {number}
  */
-export function calculateGearStars(accuracyPercent, requiredAccuracy = 80) {
+export function calculateGearStars(
+    accuracyPercent,
+    requiredAccuracy = 80,
+    elapsedSeconds = Infinity,
+    parTimeSeconds = Infinity
+) {
     if (accuracyPercent < requiredAccuracy) {
         return 0;
     }
-    const threeStarThreshold = Math.min(95, requiredAccuracy + 8);
-    const twoStarThreshold = requiredAccuracy + 4;
-
-    if (accuracyPercent >= threeStarThreshold) {
+    const withinParTime = elapsedSeconds <= parTimeSeconds;
+    if (accuracyPercent >= 97 && withinParTime) {
         return 3;
     }
-    if (accuracyPercent >= twoStarThreshold) {
+    if (accuracyPercent >= 90) {
         return 2;
     }
     return 1;
 }
 
 /**
- * Consistent scoring formula combining accuracy, completion speed, and precision.
+ * Evaluates mandatory and optional precision performance objectives for a challenge.
+ * @param {{
+ *   accuracyPercent: number,
+ *   requiredAccuracy: number,
+ *   correctionCount: number,
+ *   maxCorrections: number,
+ *   elapsedSeconds: number,
+ *   parTimeSeconds: number,
+ * }} metrics
+ */
+export function evaluatePerformanceObjectives({
+    accuracyPercent,
+    requiredAccuracy,
+    correctionCount = 0,
+    maxCorrections = 3,
+    elapsedSeconds,
+    parTimeSeconds,
+}) {
+    const accuracyMinTarget = Math.max(85, requiredAccuracy);
+    return {
+        accuracyMet: accuracyPercent >= requiredAccuracy,
+        accuracyBonusMet: accuracyPercent >= accuracyMinTarget,
+        limitedCorrectionsMet: correctionCount <= maxCorrections,
+        withinParTimeMet: elapsedSeconds <= parTimeSeconds,
+    };
+}
+
+/**
+ * Consistent 5-component scoring formula combining completion base, accuracy,
+ * endpoint precision, target time speed, and limited tracing corrections.
  * @param {{
  *   accuracyPercent: number,
  *   requiredAccuracy: number,
  *   elapsedSeconds: number,
  *   parTimeSeconds: number,
  *   offTrackPoints: number,
+ *   endpointAccuracyPercent?: number,
+ *   correctionCount?: number,
+ *   maxCorrections?: number,
+ *   completed?: boolean,
  * }} metrics
- * @returns {{ accuracyScore: number, timeBonus: number, precisionBonus: number, totalScore: number }}
+ * @returns {{
+ *   baseScore: number,
+ *   accuracyBonus: number,
+ *   endpointBonus: number,
+ *   timeBonus: number,
+ *   correctionBonus: number,
+ *   accuracyScore: number,
+ *   precisionBonus: number,
+ *   totalScore: number,
+ * }}
  */
 export function calculateChallengeScore({
     accuracyPercent,
@@ -51,21 +101,39 @@ export function calculateChallengeScore({
     elapsedSeconds,
     parTimeSeconds,
     offTrackPoints,
+    endpointAccuracyPercent = 0,
+    correctionCount = 0,
+    maxCorrections = 3,
+    completed = true,
 }) {
-    const accuracyScore = Math.max(0, Math.round(accuracyPercent * 10));
+    const baseScore = completed ? 250 : 0;
+    const accuracyBonus = Math.max(
+        0,
+        Math.round(accuracyPercent * 10 + Math.max(0, accuracyPercent - requiredAccuracy) * 20)
+    );
+    const clampedEp = Math.max(0, Math.min(100, endpointAccuracyPercent));
+    const endpointBonus = Math.round((clampedEp / 100) * 200);
     const timeBonus = Math.min(
-        400,
+        350,
         Math.max(0, Math.round((parTimeSeconds - elapsedSeconds) * 8))
     );
-    const marginBonus = Math.max(0, accuracyPercent - requiredAccuracy) * 25;
-    const cleanBonus = offTrackPoints === 0 ? 150 : 0;
-    const precisionBonus = Math.round(marginBonus + cleanBonus);
+    const cleanOffTrack = offTrackPoints === 0 ? 50 : 0;
+    const correctionBonus =
+        correctionCount <= maxCorrections
+            ? Math.max(40, 200 - correctionCount * 45) + cleanOffTrack
+            : cleanOffTrack;
+
+    const totalScore = baseScore + accuracyBonus + endpointBonus + timeBonus + correctionBonus;
 
     return {
-        accuracyScore,
+        baseScore,
+        accuracyBonus,
+        endpointBonus,
         timeBonus,
-        precisionBonus,
-        totalScore: accuracyScore + timeBonus + precisionBonus,
+        correctionBonus,
+        accuracyScore: accuracyBonus,
+        precisionBonus: endpointBonus + correctionBonus,
+        totalScore,
     };
 }
 
@@ -83,29 +151,33 @@ export class ProgressManager {
         this.load();
     }
 
+    _defaultRecord(unlocked = false) {
+        return {
+            unlocked,
+            completed: false,
+            bestAccuracy: 0,
+            bestScore: 0,
+            bestStars: 0,
+            bestTimeSeconds: null,
+            bestCorrections: null,
+            bestEndpointAccuracy: 0,
+            bonusObjectives: {
+                accuracyTarget: false,
+                limitedCorrections: false,
+                withinParTime: false,
+            },
+        };
+    }
+
     _initDefaults() {
         this._unlockedLevels = { 1: true, 2: false, 3: false };
 
         BLUEPRINT_LIBRARY.forEach((bp, idx) => {
-            this._challenges[bp.id] = {
-                unlocked: idx === 0,
-                completed: false,
-                bestAccuracy: 0,
-                bestScore: 0,
-                bestStars: 0,
-                bestTimeSeconds: null,
-            };
+            this._challenges[bp.id] = this._defaultRecord(idx === 0);
         });
 
         [...LEVEL_2_BLUEPRINTS, ...LEVEL_3_BLUEPRINTS].forEach((bp) => {
-            this._challenges[bp.id] = {
-                unlocked: false,
-                completed: false,
-                bestAccuracy: 0,
-                bestScore: 0,
-                bestStars: 0,
-                bestTimeSeconds: null,
-            };
+            this._challenges[bp.id] = this._defaultRecord(false);
         });
     }
 
@@ -127,16 +199,16 @@ export class ProgressManager {
     getChallengeProgress(challengeId) {
         const entry = this._challenges[challengeId];
         if (!entry) {
-            return {
-                unlocked: false,
-                completed: false,
-                bestAccuracy: 0,
-                bestScore: 0,
-                bestStars: 0,
-                bestTimeSeconds: null,
-            };
+            return this._defaultRecord(false);
         }
-        return { ...entry };
+        return {
+            ...entry,
+            bonusObjectives: {
+                accuracyTarget: Boolean(entry.bonusObjectives?.accuracyTarget),
+                limitedCorrections: Boolean(entry.bonusObjectives?.limitedCorrections),
+                withinParTime: Boolean(entry.bonusObjectives?.withinParTime),
+            },
+        };
     }
 
     /**
@@ -212,28 +284,48 @@ export class ProgressManager {
         score,
         stars,
         elapsedSeconds,
+        correctionCount = 0,
+        endpointAccuracyPercent = 0,
+        objectives = null,
     }) {
         const list = getBlueprintsForLevel(levelNumber);
         const bp = list[challengeIndex] ?? list[0];
-        const current = this.getChallengeProgress(bp.id);
+        const previousBest = this.getChallengeProgress(bp.id);
 
         const safeAcc = Math.max(0, Math.min(100, Math.round(accuracyPercent)));
         const safeScore = Math.max(0, Math.round(score));
         const safeStars = Math.max(0, Math.min(3, Math.round(stars)));
         const safeTime = Math.max(0, Math.round(elapsedSeconds * 10) / 10);
+        const safeCorrections = Math.max(0, Math.round(correctionCount));
+        const safeEndpointAcc = Math.max(0, Math.min(100, Math.round(endpointAccuracyPercent)));
 
         const nextTime =
-            current.bestTimeSeconds === null
+            previousBest.bestTimeSeconds === null
                 ? safeTime
-                : Math.min(current.bestTimeSeconds, safeTime);
+                : Math.min(previousBest.bestTimeSeconds, safeTime);
+
+        const nextCorrections =
+            previousBest.bestCorrections === null || previousBest.bestCorrections === undefined
+                ? safeCorrections
+                : Math.min(previousBest.bestCorrections, safeCorrections);
+
+        const prevBonuses = previousBest.bonusObjectives ?? {};
+        const mergedBonuses = {
+            accuracyTarget: Boolean(prevBonuses.accuracyTarget || objectives?.accuracyBonusMet || safeAcc >= 85),
+            limitedCorrections: Boolean(prevBonuses.limitedCorrections || objectives?.limitedCorrectionsMet),
+            withinParTime: Boolean(prevBonuses.withinParTime || objectives?.withinParTimeMet),
+        };
 
         this._challenges[bp.id] = {
             unlocked: true,
             completed: true,
-            bestAccuracy: Math.max(current.bestAccuracy, safeAcc),
-            bestScore: Math.max(current.bestScore, safeScore),
-            bestStars: Math.max(current.bestStars, safeStars),
+            bestAccuracy: Math.max(previousBest.bestAccuracy, safeAcc),
+            bestScore: Math.max(previousBest.bestScore, safeScore),
+            bestStars: Math.max(previousBest.bestStars, safeStars),
             bestTimeSeconds: nextTime,
+            bestCorrections: nextCorrections,
+            bestEndpointAccuracy: Math.max(previousBest.bestEndpointAccuracy ?? 0, safeEndpointAcc),
+            bonusObjectives: mergedBonuses,
         };
 
         let unlockedNextIndex = null;
@@ -268,6 +360,7 @@ export class ProgressManager {
 
         this.save();
         return {
+            previousBest,
             record: this.getChallengeProgress(bp.id),
             unlockedNextIndex,
             unlockedLevel2: unlockedNextLevelNumber === 2,
@@ -301,6 +394,10 @@ export class ProgressManager {
                 const saved = sourceMap[bp.id];
                 if (saved && typeof saved === 'object') {
                     const isL1First = bp.id === BLUEPRINT_LIBRARY[0].id;
+                    const savedBonuses =
+                        saved.bonusObjectives && typeof saved.bonusObjectives === 'object'
+                            ? saved.bonusObjectives
+                            : {};
                     this._challenges[bp.id] = {
                         unlocked: isL1First ? true : Boolean(saved.unlocked),
                         completed: Boolean(saved.completed),
@@ -318,6 +415,20 @@ export class ProgressManager {
                             Number.isFinite(Number(saved.bestTimeSeconds))
                                 ? Math.max(0, Number(saved.bestTimeSeconds))
                                 : null,
+                        bestCorrections:
+                            saved.bestCorrections !== null &&
+                            saved.bestCorrections !== undefined &&
+                            Number.isFinite(Number(saved.bestCorrections))
+                                ? Math.max(0, Math.round(Number(saved.bestCorrections)))
+                                : null,
+                        bestEndpointAccuracy: Number.isFinite(Number(saved.bestEndpointAccuracy))
+                            ? Math.max(0, Math.min(100, Math.round(Number(saved.bestEndpointAccuracy))))
+                            : 0,
+                        bonusObjectives: {
+                            accuracyTarget: Boolean(savedBonuses.accuracyTarget),
+                            limitedCorrections: Boolean(savedBonuses.limitedCorrections),
+                            withinParTime: Boolean(savedBonuses.withinParTime),
+                        },
                     };
                 }
             });

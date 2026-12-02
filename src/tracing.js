@@ -63,14 +63,24 @@ export class TracingEngine {
 
         this.progressPercent = 0;
         this.accuracyPercent = 0;
+        this.endpointAccuracyPercent = 0;
         this.coveredSamples = 0;
         this.totalSamples = this.blueprint.targetSamples.length;
         this.offTrackPoints = 0;
+        this.excessiveDeviationCount = 0;
+        this.excessiveDeviationActive = false;
+        this._consecutiveOffTrack = 0;
         this.totalUserPoints = 0;
+        this.clearCount = 0;
+        this.correctionCount = 0;
+        this.toleranceMultiplier = 1.0;
+        this.missingSectionCount = 0;
+        this.sectionsTotal = this.blueprint.targetPolylines.length;
+        this.sectionsCompleted = 0;
         this._precisionSum = 0;
         this._accuracyPenalty = 0;
 
-        /** @type {{ passed: boolean, reason: string, progressPercent: number, accuracyPercent: number, missingCount: number, offTrackCount: number } | null} */
+        /** @type {{ passed: boolean, reason: string, progressPercent: number, accuracyPercent: number, endpointAccuracyPercent: number, missingCount: number, missingSectionCount: number, offTrackCount: number, excessiveDeviationCount: number, correctionCount: number } | null} */
         this.lastEvaluation = null;
     }
 
@@ -86,20 +96,52 @@ export class TracingEngine {
         }
         this.blueprint = createBlueprintInstance(idOrIndex, { levelNumber });
         this.totalSamples = this.blueprint.targetSamples.length;
-        this.resetAttempt();
+        this.sectionsTotal = this.blueprint.targetPolylines.length;
+        this.resetAttempt({ countAsCorrection: false });
+    }
+
+    /**
+     * Sets configurable tolerance multiplier (clamped safely between 0.75 and 1.35).
+     * @param {number} multiplier
+     */
+    setToleranceMultiplier(multiplier) {
+        if (Number.isFinite(multiplier)) {
+            this.toleranceMultiplier = Math.max(0.75, Math.min(1.35, multiplier));
+        }
+    }
+
+    _getTolerances() {
+        const baseTol = this.blueprint.toleranceRadius ?? BLUEPRINT_CONFIG.toleranceRadiusPx;
+        const baseMax = this.blueprint.maxToleranceRadius ?? BLUEPRINT_CONFIG.maxToleranceRadiusPx;
+        return {
+            tol: baseTol * this.toleranceMultiplier,
+            maxTol: Math.max(baseTol * this.toleranceMultiplier + 10, baseMax * this.toleranceMultiplier),
+        };
     }
 
     /**
      * Clears all recorded strokes and restores blueprint coverage to zero.
+     * @param {{ countAsCorrection?: boolean }} [options]
      */
-    resetAttempt() {
+    resetAttempt(options = {}) {
+        const { countAsCorrection = false } = options;
+        if (countAsCorrection && this.totalUserPoints > 0) {
+            this.clearCount += 1;
+        } else if (!countAsCorrection) {
+            this.clearCount = 0;
+        }
+
         this.drawingActive = false;
         this.strokes = [];
         this._activeStroke = null;
         this.progressPercent = 0;
         this.accuracyPercent = 0;
+        this.endpointAccuracyPercent = 0;
         this.coveredSamples = 0;
         this.offTrackPoints = 0;
+        this.excessiveDeviationCount = 0;
+        this.excessiveDeviationActive = false;
+        this._consecutiveOffTrack = 0;
         this.totalUserPoints = 0;
         this._precisionSum = 0;
         this._accuracyPenalty = 0;
@@ -108,7 +150,14 @@ export class TracingEngine {
         for (const sample of this.blueprint.targetSamples) {
             sample.covered = false;
         }
+        for (const ep of this.blueprint.targetEndpoints ?? []) {
+            ep.hit = false;
+            ep.minDist = Infinity;
+        }
         this.totalSamples = this.blueprint.targetSamples.length;
+        this.sectionsTotal = this.blueprint.targetPolylines.length;
+        this._recomputeSectionMetrics();
+        this._updateCorrectionCount();
     }
 
     /**
@@ -179,17 +228,23 @@ export class TracingEngine {
     }
 
     /**
-     * Evaluates current traced strokes against completion and accuracy thresholds.
+     * Evaluates current traced strokes against completion, missing sections, and accuracy thresholds.
      * @returns {{
      *   passed: boolean,
      *   reason: 'complete' | 'missing_sections' | 'low_accuracy' | 'no_trace',
      *   progressPercent: number,
      *   accuracyPercent: number,
+     *   endpointAccuracyPercent: number,
      *   missingCount: number,
+     *   missingSectionCount: number,
      *   offTrackCount: number,
+     *   excessiveDeviationCount: number,
+     *   correctionCount: number,
      * }}
      */
     evaluateAttempt() {
+        this._recomputeSectionMetrics();
+        this._updateCorrectionCount();
         const coverage = this.totalSamples > 0 ? this.coveredSamples / this.totalSamples : 0;
         const missingCount = Math.max(0, this.totalSamples - this.coveredSamples);
         const requiredAcc = this.blueprint.requiredAccuracy;
@@ -213,8 +268,12 @@ export class TracingEngine {
             reason,
             progressPercent: this.progressPercent,
             accuracyPercent: this.accuracyPercent,
+            endpointAccuracyPercent: this.endpointAccuracyPercent,
             missingCount,
+            missingSectionCount: this.missingSectionCount,
             offTrackCount: this.offTrackPoints,
+            excessiveDeviationCount: this.excessiveDeviationCount,
+            correctionCount: this.correctionCount,
         };
         return this.lastEvaluation;
     }
@@ -251,8 +310,7 @@ export class TracingEngine {
      */
     _appendPointToStroke(point) {
         const dist = distanceToSegments(point, this.blueprint.targetSegments);
-        const tol = this.blueprint.toleranceRadius ?? BLUEPRINT_CONFIG.toleranceRadiusPx;
-        const maxTol = this.blueprint.maxToleranceRadius ?? BLUEPRINT_CONFIG.maxToleranceRadiusPx;
+        const { tol, maxTol } = this._getTolerances();
 
         let precision = 0;
         let status = 'offtrack';
@@ -260,11 +318,18 @@ export class TracingEngine {
         if (dist <= tol) {
             precision = 1;
             status = 'accurate';
+            this._consecutiveOffTrack = 0;
+            this.excessiveDeviationActive = false;
         } else if (dist <= maxTol) {
             precision = Math.max(0, 1 - (dist - tol) / (maxTol - tol));
             status = 'near';
+            this._consecutiveOffTrack = 0;
+            this.excessiveDeviationActive = false;
         } else {
             this.offTrackPoints++;
+            this._consecutiveOffTrack++;
+            this.excessiveDeviationCount++;
+            this.excessiveDeviationActive = this._consecutiveOffTrack >= 2 || dist > maxTol * 1.25;
         }
 
         const prev = this._activeStroke[this._activeStroke.length - 1] ?? null;
@@ -279,6 +344,9 @@ export class TracingEngine {
         this._precisionSum += precision;
 
         this._updateTargetCoverage(prev, point);
+        this._updateEndpointCoverage(prev, point);
+        this._recomputeSectionMetrics();
+        this._updateCorrectionCount();
         this._recomputePercentages();
     }
 
@@ -288,7 +356,7 @@ export class TracingEngine {
      * @param {{ x: number, y: number }} curr
      */
     _updateTargetCoverage(prev, curr) {
-        const tol = this.blueprint.toleranceRadius ?? BLUEPRINT_CONFIG.toleranceRadiusPx;
+        const { tol } = this._getTolerances();
         const a = prev ?? curr;
         const samples = this.blueprint.targetSamples;
 
@@ -303,6 +371,64 @@ export class TracingEngine {
                 this.coveredSamples++;
             }
         }
+    }
+
+    _updateEndpointCoverage(prev, curr) {
+        const endpoints = this.blueprint.targetEndpoints;
+        if (!endpoints || endpoints.length === 0) {
+            return;
+        }
+        const { tol } = this._getTolerances();
+        const epTol = tol * (BLUEPRINT_CONFIG.endpointToleranceMultiplier ?? 1.25);
+        const a = prev ?? curr;
+
+        for (let i = 0; i < endpoints.length; i++) {
+            const ep = endpoints[i];
+            const d = pointToSegmentDistance(ep, a, curr);
+            if (d < ep.minDist) {
+                ep.minDist = d;
+            }
+            if (d <= epTol) {
+                ep.hit = true;
+            }
+        }
+    }
+
+    _recomputeSectionMetrics() {
+        const totalPolys = this.blueprint.targetPolylines.length;
+        this.sectionsTotal = totalPolys;
+        if (totalPolys === 0) {
+            this.missingSectionCount = 0;
+            this.sectionsCompleted = 0;
+            return;
+        }
+
+        const counts = Array.from({ length: totalPolys }, () => ({ total: 0, covered: 0 }));
+        for (const s of this.blueprint.targetSamples) {
+            const bucket = counts[s.pathIndex];
+            if (bucket) {
+                bucket.total++;
+                if (s.covered) bucket.covered++;
+            }
+        }
+
+        let completed = 0;
+        let missing = 0;
+        for (const c of counts) {
+            if (c.total === 0) continue;
+            const ratio = c.covered / c.total;
+            if (ratio >= 0.78) completed++;
+            else missing++;
+        }
+        this.sectionsCompleted = completed;
+        this.missingSectionCount = missing;
+    }
+
+    _updateCorrectionCount() {
+        const activeCount = this.strokes.filter((s) => s.length >= 2).length;
+        const baseShapes = Math.max(1, this.blueprint.targetPolylines.length);
+        const extraStrokes = Math.max(0, activeCount - baseShapes);
+        this.correctionCount = this.clearCount + extraStrokes;
     }
 
     /**
@@ -329,6 +455,22 @@ export class TracingEngine {
             this.totalUserPoints > 0
                 ? Math.max(0, Math.min(100, rawAcc - this._accuracyPenalty))
                 : 0;
+
+        const endpoints = this.blueprint.targetEndpoints ?? [];
+        if (endpoints.length > 0 && this.totalUserPoints > 0) {
+            const { tol } = this._getTolerances();
+            const epTol = tol * (BLUEPRINT_CONFIG.endpointToleranceMultiplier ?? 1.25);
+            let epScoreSum = 0;
+            for (const ep of endpoints) {
+                if (ep.hit) {
+                    const tightness = Math.max(0, Math.min(1, 1 - (ep.minDist / Math.max(1, epTol)) * 0.35));
+                    epScoreSum += Math.max(0.7, tightness);
+                }
+            }
+            this.endpointAccuracyPercent = Math.round((epScoreSum / endpoints.length) * 100);
+        } else {
+            this.endpointAccuracyPercent = 0;
+        }
     }
 
     _removeLastIncompleteStroke() {
@@ -347,12 +489,18 @@ export class TracingEngine {
     }
 
     _recomputeAllCoverageFromStrokes() {
-        const tol = this.blueprint.toleranceRadius ?? BLUEPRINT_CONFIG.toleranceRadiusPx;
+        const { tol } = this._getTolerances();
+        const epTol = tol * (BLUEPRINT_CONFIG.endpointToleranceMultiplier ?? 1.25);
         const samples = this.blueprint.targetSamples;
+        const endpoints = this.blueprint.targetEndpoints ?? [];
         this.coveredSamples = 0;
 
         for (let i = 0; i < samples.length; i++) {
             samples[i].covered = false;
+        }
+        for (const ep of endpoints) {
+            ep.hit = false;
+            ep.minDist = Infinity;
         }
 
         for (const stroke of this.strokes) {
@@ -365,9 +513,16 @@ export class TracingEngine {
                         this.coveredSamples++;
                     }
                 }
+                for (const ep of endpoints) {
+                    const d = pointToSegmentDistance(ep, a, b);
+                    if (d < ep.minDist) ep.minDist = d;
+                    if (d <= epTol) ep.hit = true;
+                }
             }
         }
 
+        this._recomputeSectionMetrics();
+        this._updateCorrectionCount();
         this._recomputePercentages();
     }
 
@@ -381,9 +536,16 @@ export class TracingEngine {
             drawingActive: this.drawingActive,
             progressPercent: this.progressPercent,
             accuracyPercent: this.accuracyPercent,
+            endpointAccuracyPercent: this.endpointAccuracyPercent,
             coveredSamples: this.coveredSamples,
             totalSamples: this.totalSamples,
             offTrackPoints: this.offTrackPoints,
+            excessiveDeviationCount: this.excessiveDeviationCount,
+            excessiveDeviationActive: this.excessiveDeviationActive,
+            missingSectionCount: this.missingSectionCount,
+            sectionsCompleted: this.sectionsCompleted,
+            sectionsTotal: this.sectionsTotal,
+            correctionCount: this.correctionCount,
         };
     }
 }
