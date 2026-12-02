@@ -155,6 +155,22 @@ body {
     justify-content: center;
 }
 
+.hud-accuracy .hud-value {
+    transition: color 0.18s ease;
+}
+
+.hud-accuracy[data-quality="good"] .hud-value {
+    color: #7be0a0;
+}
+
+.hud-accuracy[data-quality="warn"] .hud-value {
+    color: #ebba5e;
+}
+
+.hud-accuracy[data-quality="poor"] .hud-value {
+    color: #e8706a;
+}
+
 .hud-scale {
     pointer-events: auto;
 }
@@ -778,6 +794,85 @@ body {
 }
 
 /* --------------------------------------------------------------------------
+   Phase 04 Tracing Control Dock
+   -------------------------------------------------------------------------- */
+
+.tracing-dock {
+    position: absolute;
+    left: 50%;
+    bottom: 1.85rem;
+    transform: translateX(-50%);
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.55rem;
+    border-radius: 10px;
+    border: 1px solid var(--panel-border);
+    background: rgba(18, 12, 8, 0.88);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(4px);
+    transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+.tracing-dock.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.dock-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.38rem 0.72rem;
+    border-radius: 6px;
+    border: 1px solid rgba(212, 168, 88, 0.34);
+    background: rgba(36, 24, 15, 0.92);
+    color: var(--text-ivory);
+    font-family: var(--font-ui);
+    font-size: clamp(0.68rem, 0.92vw, 0.82rem);
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.dock-btn:hover {
+    background: rgba(66, 44, 24, 0.96);
+    border-color: var(--brass-bright);
+}
+
+.dock-btn:active {
+    transform: translateY(1px);
+}
+
+.draw-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #6fa4d8;
+    box-shadow: 0 0 6px rgba(111, 164, 216, 0.6);
+}
+
+.dock-draw-btn[aria-pressed="true"] {
+    border-color: #7be0a0;
+    background: rgba(24, 58, 38, 0.92);
+    color: #d6fbe4;
+}
+
+.dock-draw-btn[aria-pressed="true"] .draw-dot {
+    background: #7be0a0;
+    box-shadow: 0 0 10px rgba(123, 224, 160, 0.9);
+}
+
+.dock-check-btn {
+    border-color: rgba(233, 197, 118, 0.55);
+    color: var(--gold-highlight);
+}
+
+/* --------------------------------------------------------------------------
    Footer Telemetry Strip
    -------------------------------------------------------------------------- */
 
@@ -890,5 +985,19 @@ body {
     .stage-footer {
         font-size: 0.56rem;
         padding: 0.24rem 0.55rem;
+    }
+
+    .tracing-dock {
+        bottom: 1.55rem;
+        max-width: 96%;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.25rem;
+        padding: 0.25rem 0.35rem;
+    }
+
+    .dock-btn {
+        padding: 0.26rem 0.46rem;
+        font-size: 0.62rem;
     }
 }

@@ -25,6 +25,11 @@
 - **Controls & Scaling**: Click-and-drag the miniature input handle with mouse/touch or move via Arrow/WASD keys, and adjust scale ratio (`1.50×`–`3.00×`) via HUD buttons or `[`/`]` (`-`/`=`) keys.
 - **Visual Feedback**: Antique brass graduated arms, pivot pins, bolted anchor pedestal, highlighted input stylus, enlarged output tracing nib, and dual drafting trails.
 
+## Phase 04 — Blueprint Tracing System
+
+- **Blueprint System (`src/blueprint.js`)**: Reusable pattern definitions supporting lines, polylines, polygons, circles, and arcs across five blueprint templates, rendering both a miniature reference plate and an enlarged target drawing area.
+- **Tracing & Accuracy (`src/tracing.js`)**: Explicit Draw activation (`Space` or `Draw: Standby/Active` button) prevents accidental drawing while repositioning; records output strokes, calculates segment-based coverage progress and live accuracy percentage, detects missing sections and off-path strokes, and evaluates `LEVEL_COMPLETE` / retry (`GAME_OVER`).
+
 ## Project Structure
 
 ```text
@@ -44,7 +49,9 @@ Horology Pantograph/
 │   ├── pantograph.js
 │   ├── renderer.js
 │   ├── settings.js
-│   └── state.js
+│   ├── state.js
+│   ├── blueprint.js
+│   └── tracing.js
 └── styles/
     └── main.css
 ```

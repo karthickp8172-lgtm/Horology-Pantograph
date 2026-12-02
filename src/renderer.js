@@ -163,11 +163,24 @@ export class Renderer {
         this._drawVignette(ctx);
 
         if (
+            viewState.tracing &&
+            viewState.state !== GameState.MENU &&
+            viewState.state !== GameState.LOADING
+        ) {
+            this._drawBlueprintAndTracing(ctx, viewState.tracing, viewState.ambientTime);
+        }
+
+        if (
             viewState.pantograph &&
             viewState.state !== GameState.MENU &&
             viewState.state !== GameState.LOADING
         ) {
-            this._drawPantograph(ctx, viewState.pantograph, viewState.ambientTime);
+            this._drawPantograph(
+                ctx,
+                viewState.pantograph,
+                viewState.ambientTime,
+                Boolean(viewState.tracing?.drawingActive)
+            );
         }
 
         if (viewState.state === GameState.PLAYING && viewState.pointer.isInside) {
@@ -959,13 +972,161 @@ export class Renderer {
     }
 
     /**
+     * Renders the miniature reference blueprint plaque, enlarged target drawing area,
+     * coverage highlights, and color-coded player trace strokes.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {ReturnType<import('./tracing.js').TracingEngine['getRenderState']>} tracing
+     * @param {number} ambientTime
+     */
+    _drawBlueprintAndTracing(ctx, tracing, ambientTime) {
+        const { blueprint, strokes, drawingActive } = tracing;
+        const { miniCenter, miniRadius, targetCenter, targetRadius } = blueprint;
+
+        ctx.save();
+
+        // 1. Miniature reference blueprint plaque on the input side
+        const miniPad = 18;
+        const miniBoxSize = (miniRadius + miniPad) * 2;
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 10, 6, 0.76)';
+        ctx.strokeStyle = 'rgba(229, 190, 107, 0.45)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(
+            miniCenter.x - miniBoxSize * 0.5,
+            miniCenter.y - miniBoxSize * 0.5,
+            miniBoxSize,
+            miniBoxSize,
+            10
+        );
+        ctx.fill();
+        ctx.stroke();
+
+        // Miniature reference lines
+        ctx.strokeStyle = 'rgba(248, 223, 156, 0.82)';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        this._strokePolylines(ctx, blueprint.miniPolylines);
+
+        this._drawCanvasTag(
+            ctx,
+            miniCenter.x,
+            miniCenter.y - miniBoxSize * 0.5 - 12,
+            'MINIATURE BLUEPRINT'
+        );
+        ctx.restore();
+
+        // 2. Enlarged target drawing area on the watch dial
+        const targetPad = 24;
+        const targetBoxSize = (targetRadius + targetPad) * 2;
+        ctx.save();
+        ctx.fillStyle = 'rgba(13, 9, 6, 0.52)';
+        ctx.strokeStyle = drawingActive
+            ? 'rgba(248, 223, 156, 0.55)'
+            : 'rgba(111, 164, 216, 0.36)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(
+            targetCenter.x - targetBoxSize * 0.5,
+            targetCenter.y - targetBoxSize * 0.5,
+            targetBoxSize,
+            targetBoxSize,
+            14
+        );
+        ctx.fill();
+        ctx.stroke();
+
+        // Dashed target guide path (missing sections remain visibly dashed)
+        ctx.setLineDash([7, 6]);
+        ctx.strokeStyle = 'rgba(111, 164, 216, 0.48)';
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        this._strokePolylines(ctx, blueprint.targetPolylines);
+        ctx.setLineDash([]);
+
+        // Covered vs missing target reference sample nodes
+        const pulse = 0.7 + Math.sin(ambientTime * 3.5) * 0.15;
+        for (const sample of blueprint.targetSamples) {
+            if (sample.covered) {
+                ctx.fillStyle = `rgba(123, 224, 160, ${(0.72 * pulse).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(sample.x, sample.y, 2.7, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.fillStyle = 'rgba(111, 164, 216, 0.28)';
+                ctx.beginPath();
+                ctx.arc(sample.x, sample.y, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        this._drawCanvasTag(
+            ctx,
+            targetCenter.x,
+            targetCenter.y - targetBoxSize * 0.5 - 12,
+            `TARGET WALL · ${blueprint.recommendedScale.toFixed(2)}×`
+        );
+        ctx.restore();
+
+        // 3. Player's recorded output strokes colored by live accuracy
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const stroke of strokes) {
+            for (let i = 1; i < stroke.length; i++) {
+                const a = stroke[i - 1];
+                const b = stroke[i];
+                if (b.status === 'accurate') {
+                    ctx.strokeStyle = 'rgba(123, 224, 160, 0.92)';
+                    ctx.lineWidth = 4;
+                } else if (b.status === 'near') {
+                    ctx.strokeStyle = 'rgba(235, 179, 82, 0.88)';
+                    ctx.lineWidth = 3.8;
+                } else {
+                    ctx.strokeStyle = 'rgba(232, 92, 92, 0.88)';
+                    ctx.lineWidth = 3.4;
+                }
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y);
+                ctx.lineTo(b.x, b.y);
+                ctx.stroke();
+            }
+        }
+        ctx.restore();
+
+        ctx.restore();
+    }
+
+    /**
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {Array<{ points: Array<{ x: number, y: number }> }>} polylines
+     */
+    _strokePolylines(ctx, polylines) {
+        for (const poly of polylines) {
+            const pts = poly.points;
+            if (pts.length < 2) {
+                continue;
+            }
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < pts.length; i++) {
+                ctx.lineTo(pts[i].x, pts[i].y);
+            }
+            ctx.stroke();
+        }
+    }
+
+    /**
      * Renders the Phase 03 antique brass pantograph linkage, trails,
      * pivot joints, anchor pedestal, miniature input control, and enlarged output nib.
      * @param {CanvasRenderingContext2D} ctx
      * @param {ReturnType<import('./pantograph.js').PantographEngine['getRenderState']>} pantograph
      * @param {number} ambientTime
+     * @param {boolean} [drawingActive=false]
      */
-    _drawPantograph(ctx, pantograph, ambientTime) {
+    _drawPantograph(ctx, pantograph, ambientTime, drawingActive = false) {
         const { anchor, input, output, reachLimits } = pantograph;
 
         ctx.save();
@@ -1022,7 +1183,7 @@ export class Renderer {
 
         // 5. Miniature input point & enlarged output point
         this._drawPantographInputHandle(ctx, input, pantograph.isHovered, pantograph.isDragging, ambientTime);
-        this._drawPantographOutputNib(ctx, output, pantograph.scale, pantograph.isDragging, ambientTime);
+        this._drawPantographOutputNib(ctx, output, pantograph.scale, pantograph.isDragging, ambientTime, drawingActive);
 
         ctx.restore();
     }
@@ -1275,25 +1436,33 @@ export class Renderer {
      * @param {number} scale
      * @param {boolean} isDragging
      * @param {number} ambientTime
+     * @param {boolean} [drawingActive=false]
      */
-    _drawPantographOutputNib(ctx, output, scale, isDragging, ambientTime) {
-        const ringRadius = isDragging ? 18 + Math.sin(ambientTime * 7) * 2 : 16;
+    _drawPantographOutputNib(ctx, output, scale, isDragging, ambientTime, drawingActive = false) {
+        const ringRadius = drawingActive
+            ? 18 + Math.sin(ambientTime * 8) * 2.5
+            : isDragging
+                ? 17
+                : 15;
 
         ctx.save();
         ctx.translate(output.x, output.y);
 
         // Luminous tracing halo
-        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 28);
-        glow.addColorStop(0, 'rgba(111, 164, 216, 0.34)');
+        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 30);
+        glow.addColorStop(
+            0,
+            drawingActive ? 'rgba(123, 224, 160, 0.45)' : 'rgba(111, 164, 216, 0.30)'
+        );
         glow.addColorStop(1, 'rgba(111, 164, 216, 0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(0, 0, 28, 0, Math.PI * 2);
+        ctx.arc(0, 0, 30, 0, Math.PI * 2);
         ctx.fill();
 
         // Precision outer reticle
-        ctx.strokeStyle = PALETTE.bluedSteelHighlight;
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = drawingActive ? '#7be0a0' : PALETTE.bluedSteelHighlight;
+        ctx.lineWidth = drawingActive ? 2.1 : 1.6;
         ctx.beginPath();
         ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
         ctx.stroke();
@@ -1307,18 +1476,19 @@ export class Renderer {
             ctx.stroke();
         }
 
-        // Brass collar + ruby tracing point
+        // Brass collar + tracing tip
         ctx.fillStyle = PALETTE.brassBright;
         ctx.beginPath();
         ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = PALETTE.rubyGlow;
+        ctx.fillStyle = drawingActive ? '#7be0a0' : PALETTE.rubyGlow;
         ctx.beginPath();
         ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
         ctx.fill();
 
-        this._drawCanvasTag(ctx, 0, 29, `OUTPUT (${scale.toFixed(2)}×)`);
+        const modeLabel = drawingActive ? 'TRACING' : 'STANDBY';
+        this._drawCanvasTag(ctx, 0, 29, `OUTPUT (${scale.toFixed(2)}× · ${modeLabel})`);
         ctx.restore();
     }
 

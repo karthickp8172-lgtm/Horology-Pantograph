@@ -1,3 +1,4 @@
+import { BLUEPRINT_LIBRARY } from './blueprint.js';
 import { GAME_CONFIG, INPUT_KEYS, PANTOGRAPH_CONFIG } from './config.js';
 import { InputManager } from './input.js';
 import { MenuController, MenuScreen } from './menu.js';
@@ -5,6 +6,7 @@ import { PantographEngine } from './pantograph.js';
 import { Renderer } from './renderer.js';
 import { SettingsManager, SoundFeedback } from './settings.js';
 import { GameState, StateManager } from './state.js';
+import { TracingEngine } from './tracing.js';
 
 /**
  * Coordinates the main animation loop, state transitions, menu navigation,
@@ -54,13 +56,14 @@ export class Game {
         this.settings = new SettingsManager(stageElement);
         this.soundFeedback = new SoundFeedback();
         this.pantograph = new PantographEngine();
+        this.tracing = new TracingEngine({ blueprintIndex: 0 });
 
         this._isRunning = false;
         this._rafId = null;
         this._lastTimestamp = null;
 
         this.session = {
-            levelName: GAME_CONFIG.initialLevelName,
+            levelName: this.tracing.blueprint.name,
             elapsedSeconds: 0,
             score: GAME_CONFIG.initialScore,
             progressPercent: GAME_CONFIG.initialProgress,
@@ -151,9 +154,11 @@ export class Game {
         this.session.elapsedSeconds = 0;
         this.session.score = GAME_CONFIG.initialScore;
         this.session.progressPercent = GAME_CONFIG.initialProgress;
+        this.session.levelName = this.tracing.blueprint.name;
         this.cameraOffset.x = 0;
         this.cameraOffset.y = 0;
         this.pantograph.reset();
+        this.tracing.resetAttempt();
 
         this.state.setState(GameState.PLAYING);
         this._syncOverlayAndHud();
@@ -163,11 +168,85 @@ export class Game {
         if (this.state.is(GameState.PLAYING)) {
             this.pantograph.isDragging = false;
             this.pantograph.isHovered = false;
+            this.tracing.setDrawingActive(false);
             this.canvas.style.cursor = 'default';
             this.state.setState(GameState.PAUSED);
         } else if (this.state.is(GameState.PAUSED)) {
             this.state.setState(GameState.PLAYING);
         }
+    }
+
+    toggleDrawing() {
+        if (!this.state.is(GameState.PLAYING)) {
+            return;
+        }
+        this._playUiTick();
+        this.tracing.toggleDrawing(this.pantograph.output);
+        this._syncTracingUI();
+
+        const outcome = this.tracing.checkProgressOutcome();
+        if (outcome === 'PASS') {
+            this._completeBlueprint();
+        } else if (outcome === 'FAIL_LOW_ACCURACY') {
+            this._failBlueprint();
+        }
+    }
+
+    clearTrace() {
+        if (!this.state.is(GameState.PLAYING)) {
+            return;
+        }
+        this._playUiTick();
+        this.tracing.resetAttempt();
+        this.session.progressPercent = 0;
+        this.session.score = 0;
+        this._syncTracingUI();
+        this._syncOverlayAndHud();
+    }
+
+    submitTrace() {
+        if (!this.state.is(GameState.PLAYING)) {
+            return;
+        }
+        this._playUiTick();
+        this.tracing.setDrawingActive(false);
+        const evaluation = this.tracing.evaluateAttempt();
+        if (evaluation.passed) {
+            this._completeBlueprint();
+        } else {
+            this._failBlueprint();
+        }
+    }
+
+    cyclePattern() {
+        if (!this.state.is(GameState.PLAYING)) {
+            return;
+        }
+        this._playUiTick();
+        const nextIndex = (this.tracing.blueprintIndex + 1) % BLUEPRINT_LIBRARY.length;
+        this.tracing.loadBlueprint(nextIndex);
+        this.pantograph.reset();
+        this.session.levelName = this.tracing.blueprint.name;
+        this.session.elapsedSeconds = 0;
+        this.session.progressPercent = 0;
+        this.session.score = 0;
+        this._syncOverlayAndHud();
+    }
+
+    _completeBlueprint() {
+        this.tracing.setDrawingActive(false);
+        this.pantograph.isDragging = false;
+        this.session.progressPercent = this.tracing.progressPercent;
+        const speedBonus = Math.max(0, Math.round(200 - this.session.elapsedSeconds * 2));
+        this.session.score = Math.round(this.tracing.accuracyPercent * 10 + speedBonus);
+        this.state.setState(GameState.LEVEL_COMPLETE);
+    }
+
+    _failBlueprint() {
+        this.tracing.setDrawingActive(false);
+        this.pantograph.isDragging = false;
+        this.session.progressPercent = this.tracing.progressPercent;
+        this.state.setState(GameState.GAME_OVER);
     }
 
     /**
@@ -316,11 +395,12 @@ export class Game {
             cameraOffset: this.cameraOffset,
             pointer: this.input.mouse,
             pantograph: this.pantograph.getRenderState(),
+            tracing: this.tracing.getRenderState(),
         });
     }
 
     /**
-     * Connects mouse dragging, keyboard movement, and scale keys to PantographEngine.
+     * Connects mouse dragging, keyboard movement, scale, and tracing controls.
      * @param {number} dt
      */
     _updatePantographControls(dt) {
@@ -335,6 +415,18 @@ export class Game {
             this.input.wasKeyPressed(INPUT_KEYS.SCALE_UP_ALT)
         ) {
             this.adjustScale(1);
+        }
+
+        const isButtonFocused = document.activeElement instanceof HTMLButtonElement;
+        if (!isButtonFocused && this.input.wasKeyPressed(INPUT_KEYS.TOGGLE_DRAW)) {
+            this.toggleDrawing();
+        }
+        if (this.input.wasKeyPressed(INPUT_KEYS.CLEAR_TRACE)) {
+            this.clearTrace();
+        }
+        if (!isButtonFocused && this.input.wasKeyPressed(INPUT_KEYS.SUBMIT_TRACE)) {
+            this.submitTrace();
+            return;
         }
 
         const mouse = this.input.mouse;
@@ -361,6 +453,20 @@ export class Game {
         }
 
         this.pantograph.update(dt);
+
+        if (this.tracing.recordOutputPoint(this.pantograph.output)) {
+            this.session.progressPercent = this.tracing.progressPercent;
+            this.session.score = Math.round(
+                this.tracing.progressPercent * (this.tracing.accuracyPercent / 100) * 10
+            );
+            this._syncTracingUI();
+
+            const outcome = this.tracing.checkProgressOutcome();
+            if (outcome === 'PASS') {
+                this._completeBlueprint();
+                return;
+            }
+        }
 
         if (this.pantograph.isDragging) {
             this.canvas.style.cursor = 'grabbing';
@@ -469,6 +575,95 @@ export class Game {
             () => this.adjustScale(1),
             { signal }
         );
+
+        this.hud.drawToggleBtn?.addEventListener(
+            'click',
+            () => {
+                this.toggleDrawing();
+                this.hud.drawToggleBtn?.blur();
+            },
+            { signal }
+        );
+        this.hud.clearTraceBtn?.addEventListener(
+            'click',
+            () => {
+                this.clearTrace();
+                this.hud.clearTraceBtn?.blur();
+            },
+            { signal }
+        );
+        this.hud.checkTraceBtn?.addEventListener(
+            'click',
+            () => {
+                this.submitTrace();
+                this.hud.checkTraceBtn?.blur();
+            },
+            { signal }
+        );
+        this.hud.cyclePatternBtn?.addEventListener(
+            'click',
+            () => {
+                this.cyclePattern();
+                this.hud.cyclePatternBtn?.blur();
+            },
+            { signal }
+        );
+    }
+
+    _syncTracingUI() {
+        const {
+            accuracyValue,
+            accuracyGroup,
+            progressLabel,
+            progressFill,
+            progressBar,
+            score,
+            drawToggleBtn,
+            drawStatusLabel,
+            cyclePatternBtn,
+        } = this.hud;
+
+        const acc = this.tracing.accuracyPercent;
+        const prog = this.tracing.progressPercent;
+
+        if (accuracyValue) {
+            accuracyValue.textContent = `${acc}%`;
+        }
+        if (accuracyGroup) {
+            if (this.tracing.totalUserPoints === 0) {
+                accuracyGroup.removeAttribute('data-quality');
+            } else if (acc >= this.tracing.blueprint.requiredAccuracy) {
+                accuracyGroup.setAttribute('data-quality', 'good');
+            } else if (acc >= 50) {
+                accuracyGroup.setAttribute('data-quality', 'warn');
+            } else {
+                accuracyGroup.setAttribute('data-quality', 'poor');
+            }
+        }
+        if (progressLabel) {
+            progressLabel.textContent = `${prog}%`;
+        }
+        if (progressFill) {
+            progressFill.style.width = `${prog}%`;
+        }
+        if (progressBar) {
+            progressBar.setAttribute('aria-valuenow', String(prog));
+        }
+        if (score) {
+            score.textContent = String(this.session.score).padStart(4, '0');
+        }
+        if (drawToggleBtn) {
+            drawToggleBtn.setAttribute('aria-pressed', String(this.tracing.drawingActive));
+        }
+        if (drawStatusLabel) {
+            drawStatusLabel.textContent = this.tracing.drawingActive
+                ? 'Draw: Active'
+                : 'Draw: Standby';
+        }
+        if (cyclePatternBtn) {
+            cyclePatternBtn.textContent =
+                `Pattern ${this.tracing.blueprintIndex + 1}/${BLUEPRINT_LIBRARY.length}`;
+        }
     }
 
     _syncScaleUI() {
@@ -497,15 +692,13 @@ export class Game {
     _syncOverlayAndHud() {
         this._syncMuteUI();
         this._syncScaleUI();
+        this._syncTracingUI();
         this._updateLiveTelemetry();
 
         const {
             hudBar,
+            tracingDock,
             levelName,
-            score,
-            progressLabel,
-            progressFill,
-            progressBar,
             pauseBtn,
             restartBtn,
             overlay,
@@ -519,27 +712,19 @@ export class Game {
 
         const isMenu = this.state.is(GameState.MENU);
         const isLoading = this.state.is(GameState.LOADING);
+        const isPlaying = this.state.is(GameState.PLAYING);
 
         if (hudBar) {
             hudBar.classList.toggle('is-hidden', isMenu || isLoading);
+        }
+        if (tracingDock) {
+            tracingDock.classList.toggle('is-hidden', !isPlaying);
         }
 
         this.menu.setVisible(isMenu);
 
         if (levelName) {
             levelName.textContent = this.session.levelName;
-        }
-        if (score) {
-            score.textContent = String(this.session.score).padStart(4, '0');
-        }
-        if (progressLabel) {
-            progressLabel.textContent = `${this.session.progressPercent}%`;
-        }
-        if (progressFill) {
-            progressFill.style.width = `${this.session.progressPercent}%`;
-        }
-        if (progressBar) {
-            progressBar.setAttribute('aria-valuenow', String(this.session.progressPercent));
         }
         if (stateBadge) {
             stateBadge.textContent = `STATE: ${this.state.current}`;
@@ -583,18 +768,18 @@ export class Game {
                 showSecondary: true,
             },
             [GameState.LEVEL_COMPLETE]: {
-                eyebrow: 'Caliber Synchronized',
-                title: 'Chamber Complete',
-                subtitle: 'All horological bearings are aligned.',
-                primaryText: 'Replay Chamber',
+                eyebrow: 'Blueprint Synchronized',
+                title: 'Tracing Complete',
+                subtitle: `Precision ${this.tracing.accuracyPercent}% · Coverage ${this.tracing.progressPercent}% achieved.`,
+                primaryText: 'Trace Again',
                 showPrimary: true,
                 showSecondary: true,
             },
             [GameState.GAME_OVER]: {
-                eyebrow: 'Mainspring Exhausted',
-                title: 'Mechanism Stalled',
-                subtitle: 'Rewind the movement to try again.',
-                primaryText: 'Try Again',
+                eyebrow: 'Calibration Incomplete',
+                title: 'Attempt Failed',
+                subtitle: this._formatFailureReason(),
+                primaryText: 'Retry Trace',
                 showPrimary: true,
                 showSecondary: true,
             },
@@ -611,6 +796,21 @@ export class Game {
         if (secondaryActionBtn) {
             secondaryActionBtn.hidden = !view.showSecondary;
         }
+    }
+
+    /**
+     * @returns {string}
+     */
+    _formatFailureReason() {
+        const evalResult = this.tracing.lastEvaluation;
+        const required = this.tracing.blueprint.requiredAccuracy;
+        if (!evalResult || evalResult.reason === 'no_trace') {
+            return 'Activate Draw (Space) and trace the blueprint before checking.';
+        }
+        if (evalResult.reason === 'missing_sections') {
+            return `Missing sections detected (${evalResult.progressPercent}% traced, ${evalResult.accuracyPercent}% accuracy).`;
+        }
+        return `Accuracy ${evalResult.accuracyPercent}% is below required ${required}% (${evalResult.offTrackCount} off-path points).`;
     }
 
     _updateLiveTelemetry() {

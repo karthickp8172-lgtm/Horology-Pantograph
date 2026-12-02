@@ -39,6 +39,11 @@
                         </div>
                     </div>
 
+                    <div class="hud-group hud-accuracy">
+                        <span class="hud-label">Accuracy</span>
+                        <span class="hud-value hud-mono" id="hud-accuracy-value">0%</span>
+                    </div>
+
                     <div class="hud-group hud-progress">
                         <div class="hud-progress-header">
                             <span class="hud-label">Progress</span>
@@ -221,12 +226,30 @@
                     </div>
                     <p class="overlay-hints" id="overlay-hints">
                         <span><kbd>Drag</kbd> / <kbd>Arrows</kbd> Move</span>
+                        <span><kbd>Space</kbd> Draw</span>
+                        <span><kbd>C</kbd> Clear</span>
+                        <span><kbd>Enter</kbd> Check</span>
                         <span><kbd>[</kbd><kbd>]</kbd> Scale</span>
                         <span><kbd>Esc</kbd> Pause</span>
-                        <span><kbd>R</kbd> Restart</span>
-                        <span><kbd>M</kbd> Mute</span>
                     </p>
                 </div>
+            </div>
+
+            <!-- Phase 04 Blueprint Tracing Control Dock (shown during PLAYING) -->
+            <div class="tracing-dock is-hidden" id="tracing-dock" aria-label="Blueprint Tracing Controls">
+                <button type="button" class="dock-btn dock-draw-btn" id="btn-draw-toggle" aria-pressed="false" title="Toggle Drawing (Space)">
+                    <span class="draw-dot" aria-hidden="true"></span>
+                    <span id="draw-status-label">Draw: Standby</span>
+                </button>
+                <button type="button" class="dock-btn" id="btn-clear-trace" title="Clear Trace (C)">
+                    Clear Trace
+                </button>
+                <button type="button" class="dock-btn dock-check-btn" id="btn-check-trace" title="Evaluate Blueprint (Enter)">
+                    Check Trace
+                </button>
+                <button type="button" class="dock-btn" id="btn-cycle-pattern" title="Switch Blueprint Pattern">
+                    Pattern 1/5
+                </button>
             </div>
 
             <!-- Subtle bottom telemetry bar for input & pantograph verification -->

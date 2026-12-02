@@ -103,6 +103,9 @@ export const INPUT_KEYS = Object.freeze({
     SCALE_UP: 'BracketRight',
     SCALE_DOWN_ALT: 'Minus',
     SCALE_UP_ALT: 'Equal',
+    TOGGLE_DRAW: 'Space',
+    CLEAR_TRACE: 'KeyC',
+    SUBMIT_TRACE: 'Enter',
     RESTART: 'KeyR',
     PAUSE: 'Escape',
     MUTE: 'KeyM',
@@ -111,10 +114,10 @@ export const INPUT_KEYS = Object.freeze({
 export const PANTOGRAPH_CONFIG = Object.freeze({
     defaultNodeCount: 2,
     supportedNodeCounts: Object.freeze([2, 4, 5, 6]),
-    anchor: Object.freeze({ x: 250, y: 470 }),
-    initialInput: Object.freeze({ x: 425, y: 405 }),
-    primaryArmLengthA: 360,
-    primaryArmLengthB: 360,
+    anchor: Object.freeze({ x: 220, y: 470 }),
+    initialInput: Object.freeze({ x: 372, y: 435 }),
+    primaryArmLengthA: 400,
+    primaryArmLengthB: 400,
     minScale: 1.5,
     maxScale: 3.0,
     defaultScale: 2.0,
@@ -132,6 +135,18 @@ export const PANTOGRAPH_CONFIG = Object.freeze({
         minY: 96,
         maxY: 656,
     }),
+});
+
+export const BLUEPRINT_CONFIG = Object.freeze({
+    miniCenter: Object.freeze({ x: 430, y: 415 }),
+    miniRadius: 44,
+    defaultTargetScale: 2.0,
+    sampleSpacingPx: 8,
+    toleranceRadiusPx: 18,
+    maxToleranceRadiusPx: 34,
+    minSampleRecordDistance: 4,
+    completionCoverageThreshold: 0.88,
+    requiredAccuracyThreshold: 0.75,
 });
 
 /**
