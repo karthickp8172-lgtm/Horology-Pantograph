@@ -537,7 +537,7 @@ export class MenuController {
                     `Completed: ${l5.completedCount}/${l5.totalChallenges} · Stars: ${l5.totalStars}/${l5.maxStars} · Score: ${l5.totalScore}`;
             } else {
                 this._level5ProgressSummary.textContent =
-                    'Master Extreme Survival with the 6-node grand horology pantograph across variable cathedral floods and combined hazards.';
+                    'Operate the 6-node grand horology pantograph across 3 cathedral clockwork blueprints.';
             }
         }
     }

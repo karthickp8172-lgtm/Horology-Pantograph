@@ -18,9 +18,9 @@ export const CoilState = Object.freeze({
 export const ObstacleType = Object.freeze({
     GEAR_BARRIER: 'gear_barrier',
     SLIDING_BLOCK: 'sliding_block',
-    MOVING_PLATFORM: 'moving_platform',
     PENDULUM_HAMMER: 'pendulum_hammer',
     CLOCKWORK_ARM: 'clockwork_arm',
+    MOVING_PLATFORM: 'moving_platform',
 });
 
 export const ObstacleState = Object.freeze({
@@ -28,6 +28,68 @@ export const ObstacleState = Object.freeze({
     WARNING: 'WARNING',
     ACTIVE: 'ACTIVE',
 });
+
+/**
+ * Evaluates a coil's 2D position along its movement pattern for progress in [0, 1].
+ * Shared cleanly between HazardSystem simulation and Renderer track drawing.
+ * @param {object} coil
+ * @param {number} progress
+ * @returns {{ x: number, y: number }}
+ */
+export function evaluateCoilTrackPoint(coil, progress) {
+    const t = Math.max(0, Math.min(1, progress));
+    const pattern = coil.pattern ?? 'linear';
+
+    if (pattern === 'orbital' && coil.center) {
+        const angle = t * Math.PI * 2;
+        return {
+            x: coil.center.x + Math.cos(angle) * (coil.radiusX ?? 120),
+            y: coil.center.y + Math.sin(angle) * (coil.radiusY ?? 90),
+        };
+    }
+
+    if (pattern === 'figure_eight' && coil.center) {
+        const angle = t * Math.PI * 2;
+        return {
+            x: coil.center.x + Math.cos(angle) * (coil.radiusX ?? 115),
+            y: coil.center.y + Math.sin(angle * 2) * (coil.radiusY ?? 85),
+        };
+    }
+
+    if (pattern === 'arc') {
+        const start = coil.start;
+        const end = coil.end;
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const arch = Math.sin(t * Math.PI) * (coil.arcAmplitude ?? 56);
+        return {
+            x: start.x + dx * t + nx * arch,
+            y: start.y + dy * t + ny * arch,
+        };
+    }
+
+    if (pattern === 'zigzag' && Array.isArray(coil.waypoints) && coil.waypoints.length >= 2) {
+        const pts = coil.waypoints;
+        const segCount = pts.length - 1;
+        const scaled = t * segCount;
+        const idx = Math.min(segCount - 1, Math.floor(scaled));
+        const localT = scaled - idx;
+        const p0 = pts[idx];
+        const p1 = pts[idx + 1];
+        return {
+            x: p0.x + (p1.x - p0.x) * localT,
+            y: p0.y + (p1.y - p0.y) * localT,
+        };
+    }
+
+    return {
+        x: coil.start.x + (coil.end.x - coil.start.x) * t,
+        y: coil.start.y + (coil.end.y - coil.start.y) * t,
+    };
+}
 
 /**
  * Smooth cubic hermite interpolation in [0, 1].
@@ -162,29 +224,29 @@ export class HazardSystem {
         this.hazardTimeScale = 1.0;
         this.waterTimeScale = 1.0;
         this.waterCycleTime = 0;
-        this._waterCycleIndex = 0;
-        this._waterBubbleTimer = 0;
+        this.waterWaveIndex = 0;
+        this.survivalTier = 1;
         this._waterProfile = HAZARD_CONFIG.waterCycle;
         this.maxHazardHits = HAZARD_CONFIG.maxHazardHits;
-        this.escalationTier = 0;
-        this.escalationMultiplier = 1.0;
-        this.escalationLabel = 'Tier I · Steady';
 
         this.water = {
             phase: WaterPhase.SAFE,
             levelRatio: 0,
             levelPercent: 0,
             waterY: HAZARD_CONFIG.waterCycle.lowWaterY,
+            peakWaterY: HAZARD_CONFIG.waterCycle.highWaterY,
+            waveIndex: 0,
+            waveCount: 1,
+            surgeLabel: 'Tide Cycle',
             leversSubmerged: false,
             inputSubmerged: false,
             submergedNodeIds: [],
-            surgeLabel: '',
-            isExtreme: false,
+            submergedControlCount: 0,
             countdownSeconds: 6.0,
             countdownLabel: 'Rise in 6.0s',
         };
 
-        /** @type {Array<{ id: string, pattern?: string, x: number, y: number, angle: number, start: { x: number, y: number }, end: { x: number, y: number }, center?: { x: number, y: number }, rx?: number, ry?: number, bowX?: number, bowY?: number, radius: number, dangerRadius: number, cycleSeconds: number, warningDuration: number, initialOffset: number, state: string, isDangerous: boolean, warningPulse: number }>} */
+        /** @type {Array<{ id: string, pattern?: string, x: number, y: number, angle: number, start: { x: number, y: number }, end: { x: number, y: number }, center?: { x: number, y: number }, radiusX?: number, radiusY?: number, arcAmplitude?: number, waypoints?: Array<{ x: number, y: number }>, radius: number, dangerRadius: number, cycleSeconds: number, warningDuration: number, initialOffset: number, state: string, isDangerous: boolean, warningPulse: number }>} */
         this.coils = [];
 
         /** @type {Array<object>} */
@@ -202,6 +264,9 @@ export class HazardSystem {
         /** @type {Array<{ x: number, y: number, radius: number, maxRadius: number, life: number, maxLife: number }>} */
         this.waterRipples = [];
 
+        /** @type {Array<{ x: number, y: number, vy: number, radius: number, life: number, maxLife: number }>} */
+        this.waterBubbles = [];
+
         this.collisionCooldown = 0;
         this.recoveryStunRemaining = 0;
         this.shakeRemaining = 0;
@@ -210,14 +275,15 @@ export class HazardSystem {
         this.accuracyPenalty = 0;
         this.blockedLeverFlash = 0;
         this.lastImpact = null;
+        this._bubbleSpawnAccumulator = 0;
 
         this.reset(false, 2, 0);
     }
 
     /**
      * Resets all hazard timers, water phase, coils, Level 3 moving obstacles, and penalties.
-     * Supports Level 2 and Level 3 difficulty profiles without duplicating hazard code.
-     * @param {boolean} enabled True when running Level 2 or Level 3.
+     * Supports Levels 2-5 difficulty profiles without duplicating hazard code.
+     * @param {boolean} enabled True when running Levels 2-5.
      * @param {number} [levelNumber=2]
      * @param {number} [challengeIndex=0]
      */
@@ -225,9 +291,11 @@ export class HazardSystem {
         this.enabled = Boolean(enabled);
         this.levelNumber = levelNumber;
         this.challengeIndex = challengeIndex;
+        this.waterWaveIndex = 0;
+        this.survivalTier = 1;
         this._waterProfile =
             levelNumber === 5
-                ? HAZARD_CONFIG.level5WaterCycle
+                ? (HAZARD_CONFIG.level5WaterWaves?.[0] ?? HAZARD_CONFIG.level5WaterCycle)
                 : levelNumber === 4
                     ? HAZARD_CONFIG.level4WaterCycle
                     : levelNumber === 3
@@ -237,9 +305,10 @@ export class HazardSystem {
         const isL4Finale = levelNumber === 4 && challengeIndex === 3;
         const coilConfigs =
             levelNumber === 5
-                ? (challengeIndex === 0
-                      ? HAZARD_CONFIG.level5Coils.slice(0, 3)
-                      : HAZARD_CONFIG.level5Coils)
+                ? HAZARD_CONFIG.level5Coils.slice(
+                      0,
+                      Math.min(HAZARD_CONFIG.level5Coils.length, challengeIndex + 3)
+                  )
                 : levelNumber === 4
                     ? (isL4Finale
                           ? HAZARD_CONFIG.level4Coils
@@ -250,38 +319,32 @@ export class HazardSystem {
                     : levelNumber === 3
                         ? HAZARD_CONFIG.level3Coils
                         : HAZARD_CONFIG.coils;
-        this.maxHazardHits =
-            levelNumber === 5
-                ? (HAZARD_CONFIG.level5MaxHazardHits ?? 7)
-                : isL4Finale
-                    ? (HAZARD_CONFIG.level4FinaleMaxHazardHits ?? 7)
-                    : levelNumber === 4
-                        ? (HAZARD_CONFIG.level4MaxHazardHits ?? 6)
-                        : isL3Finale
-                            ? (HAZARD_CONFIG.level3FinaleMaxHazardHits ?? 6)
-                            : levelNumber === 3
-                                ? HAZARD_CONFIG.level3MaxHazardHits
-                                : HAZARD_CONFIG.maxHazardHits;
+        this.maxHazardHits = levelNumber === 5
+            ? (HAZARD_CONFIG.level5MaxHazardHits ?? 8)
+            : isL4Finale
+                ? (HAZARD_CONFIG.level4FinaleMaxHazardHits ?? 7)
+                : levelNumber === 4
+                    ? (HAZARD_CONFIG.level4MaxHazardHits ?? 6)
+                    : isL3Finale
+                        ? (HAZARD_CONFIG.level3FinaleMaxHazardHits ?? 6)
+                        : levelNumber === 3
+                            ? HAZARD_CONFIG.level3MaxHazardHits
+                            : HAZARD_CONFIG.maxHazardHits;
 
         this.elapsedTime = 0;
         this.obstacleElapsedTime = 0;
-        this.hazardTimeScale =
-            levelNumber === 5
-                ? ([0.95, 1.04, 1.12][challengeIndex] ?? 1.0)
-                : isL4Finale
-                    ? 0.88
-                    : levelNumber === 4
-                        ? ([0.88, 1.0, 1.12][challengeIndex] ?? 1.0)
-                        : isL3Finale
-                            ? 0.88
-                            : 1.0;
+        const l5BaseScale = HAZARD_CONFIG.level5DynamicDifficulty?.baseScales?.[challengeIndex] ?? 0.96;
+        this.hazardTimeScale = levelNumber === 5
+            ? l5BaseScale
+            : isL4Finale
+                ? 0.88
+                : levelNumber === 4
+                    ? ([0.88, 1.0, 1.12][challengeIndex] ?? 1.0)
+                    : isL3Finale
+                        ? 0.88
+                        : 1.0;
         this.waterTimeScale = 1.0;
         this.waterCycleTime = 0;
-        this._waterCycleIndex = 0;
-        this._waterBubbleTimer = 0;
-        this.escalationTier = 0;
-        this.escalationMultiplier = 1.0;
-        this.escalationLabel = HAZARD_CONFIG.level5Escalation?.tierLabels?.[0] ?? 'Tier I · Steady';
         this.collisionCooldown = 0;
         this.recoveryStunRemaining = 0;
         this.shakeRemaining = 0;
@@ -294,21 +357,25 @@ export class HazardSystem {
         this.impactRings = [];
         this.splashes = [];
         this.waterRipples = [];
+        this.waterBubbles = [];
+        this._bubbleSpawnAccumulator = 0;
 
-        const initialWaterEnv = this._waterProfile.surgeProfiles
-            ? this._waterProfile.surgeProfiles[0]
-            : this._waterProfile;
-        const riseStart = initialWaterEnv.safeDuration + initialWaterEnv.warningDuration;
+        const riseStart =
+            this._waterProfile.safeDuration + this._waterProfile.warningDuration;
+        const l5Waves = HAZARD_CONFIG.level5WaterWaves ?? [];
         this.water = {
             phase: WaterPhase.SAFE,
             levelRatio: 0,
             levelPercent: 0,
             waterY: this._waterProfile.lowWaterY,
+            peakWaterY: this._waterProfile.highWaterY,
+            waveIndex: 0,
+            waveCount: levelNumber === 5 ? Math.max(1, l5Waves.length) : 1,
+            surgeLabel: levelNumber === 5 ? (this._waterProfile.label ?? 'Flash Crest') : 'Tide Cycle',
             leversSubmerged: false,
             inputSubmerged: false,
             submergedNodeIds: [],
-            surgeLabel: initialWaterEnv.label ?? '',
-            isExtreme: Boolean(this._waterProfile.surgeProfiles),
+            submergedControlCount: 0,
             countdownSeconds: riseStart,
             countdownLabel: `Rise in ${riseStart.toFixed(1)}s`,
         };
@@ -321,11 +388,11 @@ export class HazardSystem {
             angle: 0,
             start: { ...cfg.start },
             end: { ...cfg.end },
-            center: cfg.center ? { ...cfg.center } : null,
-            rx: cfg.rx ?? 0,
-            ry: cfg.ry ?? 0,
-            bowX: cfg.bowX ?? 0,
-            bowY: cfg.bowY ?? 0,
+            center: cfg.center ? { ...cfg.center } : undefined,
+            radiusX: cfg.radiusX,
+            radiusY: cfg.radiusY,
+            arcAmplitude: cfg.arcAmplitude,
+            waypoints: cfg.waypoints ? cfg.waypoints.map((p) => ({ ...p })) : undefined,
             radius: cfg.radius,
             dangerRadius: cfg.dangerRadius,
             cycleSeconds: cfg.cycleSeconds,
@@ -381,10 +448,7 @@ export class HazardSystem {
             const safeStartX = Math.max(bounds.minX + halfW, Math.min(bounds.maxX - halfW, cfg.start.x));
             const safeEndX = Math.max(bounds.minX + halfW, Math.min(bounds.maxX - halfW, cfg.end.x));
             const safeStartY = Math.max(bounds.minY + halfH, Math.min(bounds.maxY - halfH, cfg.start.y));
-            const safeEndY = Math.max(
-                bounds.minY + halfH,
-                Math.min(bounds.maxY - halfH, cfg.end?.y ?? cfg.start.y)
-            );
+            const safeEndY = Math.max(bounds.minY + halfH, Math.min(bounds.maxY - halfH, cfg.end.y));
             return {
                 ...base,
                 start: { x: safeStartX, y: safeStartY },
@@ -480,6 +544,7 @@ export class HazardSystem {
     update(dt, pantographState) {
         const events = {
             waterWarned: false,
+            waterMajorWarn: false,
             waterSplashed: false,
             coilWarned: false,
             obstacleWarned: false,
@@ -493,27 +558,21 @@ export class HazardSystem {
         }
 
         this.elapsedTime += dt;
-
         if (this.levelNumber === 5) {
-            const escCfg = HAZARD_CONFIG.level5Escalation;
-            const prevTier = this.escalationTier;
-            const ramp = Math.min(1, this.elapsedTime / Math.max(1, escCfg.rampDurationSeconds));
-            this.escalationMultiplier = 1 + (escCfg.maxSpeedMultiplier - 1) * smoothstep(ramp);
-            let tier = 0;
-            for (let i = 0; i < escCfg.tierThresholds.length; i++) {
-                if (this.elapsedTime >= escCfg.tierThresholds[i]) {
-                    tier = i;
-                }
-            }
-            this.escalationTier = tier;
-            this.escalationLabel = escCfg.tierLabels[tier] ?? escCfg.tierLabels[0];
-            events.tierEscalated = tier > prevTier;
+            const dyn = HAZARD_CONFIG.level5DynamicDifficulty;
+            const baseScale = dyn?.baseScales?.[this.challengeIndex] ?? 0.96;
+            const activeSec = Math.max(0, this.elapsedTime - HAZARD_CONFIG.startupGraceSeconds);
+            const rampFrac = Math.min(1, activeSec / Math.max(1, dyn?.rampDurationSeconds ?? 85));
+            this.hazardTimeScale = baseScale + rampFrac * (dyn?.maxBonusScale ?? 0.36);
+            this.waterTimeScale = 1.0 + rampFrac * ((dyn?.maxWaterScale ?? 1.24) - 1.0);
+
+            const prevTier = this.survivalTier;
+            this.survivalTier =
+                activeSec >= 65 ? 4 : activeSec >= 42 ? 3 : activeSec >= 20 ? 2 : 1;
+            events.tierEscalated = this.survivalTier > prevTier;
         }
 
-        const speedBoost = this.levelNumber === 5 ? this.escalationMultiplier : 1.0;
-        const scaledDt = dt * this.hazardTimeScale * speedBoost;
-        const waterBoost = this.levelNumber === 5 ? 1 + (speedBoost - 1) * 0.45 : 1.0;
-
+        const scaledDt = dt * this.hazardTimeScale;
         this.obstacleElapsedTime += scaledDt;
         this.collisionCooldown = Math.max(0, this.collisionCooldown - dt);
         this.recoveryStunRemaining = Math.max(0, this.recoveryStunRemaining - dt);
@@ -525,32 +584,38 @@ export class HazardSystem {
 
         const prevInputSub = this.water.inputSubmerged;
         const prevLeversSub = this.water.leversSubmerged;
-        const prevSubmergedIds = new Set(this.water.submergedNodeIds ?? []);
-        events.waterWarned = this._updateWaterCycle(dt * this.waterTimeScale * waterBoost);
-
-        const submergedNodeIds = [];
-        if (pantographState && this.levelNumber >= 5 && this.water.levelRatio > 0.14) {
-            for (const j of pantographState.joints ?? []) {
-                if (j.id === 'anchor' || j.id === 'output') {
-                    continue;
-                }
-                if (j.y >= this.water.waterY - 4) {
-                    submergedNodeIds.push(j.id);
-                    if (!prevSubmergedIds.has(j.id)) {
-                        this._spawnWaterSplash(j.x, this.water.waterY, 4);
-                    }
-                }
-            }
-        }
-        this.water.submergedNodeIds = submergedNodeIds;
+        const prevSubmergedSet = new Set(this.water.submergedNodeIds ?? []);
+        events.waterWarned = this._updateWaterCycle(dt * this.waterTimeScale);
+        events.waterMajorWarn =
+            events.waterWarned && this.levelNumber >= 5 && (this.water.peakWaterY ?? 600) <= 485;
 
         const inputSubmergedNow = Boolean(
             pantographState &&
                 this.levelNumber >= 4 &&
                 pantographState.input.y >= this.water.waterY - 4 &&
-                this.water.levelRatio > 0.18
+                this.water.levelRatio > 0.16
         );
         this.water.inputSubmerged = inputSubmergedNow;
+
+        const submergedNodeIds = [];
+        if (pantographState && this.levelNumber >= 5 && this.water.levelRatio > 0.14) {
+            for (const j of pantographState.joints ?? []) {
+                const isControlNode =
+                    j.role === 'input' ||
+                    j.role === 'relay' ||
+                    (j.role === 'pivot' && String(j.id).startsWith('m'));
+                if (isControlNode && j.y >= this.water.waterY - 4) {
+                    submergedNodeIds.push(j.id);
+                    if (!prevSubmergedSet.has(j.id) && j.id !== 'input') {
+                        events.waterSplashed = true;
+                        this._spawnWaterSplash(j.x, this.water.waterY, 5);
+                    }
+                }
+            }
+        }
+        this.water.submergedNodeIds = submergedNodeIds;
+        this.water.submergedControlCount =
+            submergedNodeIds.length + (this.water.leversSubmerged ? HAZARD_CONFIG.levers.length : 0);
 
         if (!prevLeversSub && this.water.leversSubmerged) {
             events.waterSplashed = true;
@@ -561,18 +626,6 @@ export class HazardSystem {
         if (!prevInputSub && inputSubmergedNow && pantographState) {
             events.waterSplashed = true;
             this._spawnWaterSplash(pantographState.input.x, this.water.waterY, 10);
-        }
-
-        if (
-            this.levelNumber === 5 &&
-            (this.water.phase === WaterPhase.RISING || this.water.phase === WaterPhase.HIGH_WATER)
-        ) {
-            this._waterBubbleTimer += dt;
-            if (this._waterBubbleTimer >= 0.24) {
-                this._waterBubbleTimer = 0;
-                const bx = 180 + ((Math.sin(this.elapsedTime * 7.3) * 0.5 + 0.5) * 900);
-                this._spawnWaterSplash(bx, this.water.waterY + 2, 4);
-            }
         }
 
         events.coilWarned = this._updateCoils(scaledDt);
@@ -617,96 +670,92 @@ export class HazardSystem {
     }
 
     /**
-     * Updates delta-time water cycle (standard fixed cadence for Levels 2-4,
-     * modulated rotating surge profiles for Level 5 Extreme Survival).
+     * Exact delta-time water cycle supporting single-cycle Levels 2-4
+     * and varied deterministic multi-surge tidal waves in Level 5.
      * @param {number} dt
      * @returns {boolean} True if WARNING phase started this step.
      */
     _updateWaterCycle(dt) {
-        const cfg = this._waterProfile ?? HAZARD_CONFIG.waterCycle;
+        const l5Waves = this.levelNumber === 5 ? (HAZARD_CONFIG.level5WaterWaves ?? []) : [];
         const prevPhase = this.water.phase;
-        const prevSubmergedIds = this.water.submergedNodeIds ?? [];
-        const prevInputSub = this.water.inputSubmerged;
 
-        let env = cfg;
-        let period = cfg.periodSeconds;
-        let peakScale = 1.0;
-        let surgeLabel = '';
-
-        if (Array.isArray(cfg.surgeProfiles) && cfg.surgeProfiles.length > 0) {
+        let cfg = this._waterProfile ?? HAZARD_CONFIG.waterCycle;
+        if (l5Waves.length > 0) {
             this.waterCycleTime += dt;
-            while (true) {
-                env = cfg.surgeProfiles[this._waterCycleIndex % cfg.surgeProfiles.length];
-                period =
-                    env.safeDuration +
-                    env.warningDuration +
-                    env.risingDuration +
-                    env.highWaterDuration +
-                    env.recedingDuration;
-                if (this.waterCycleTime < period) {
-                    break;
-                }
-                this.waterCycleTime -= period;
-                this._waterCycleIndex = (this._waterCycleIndex + 1) % cfg.surgeProfiles.length;
+            while (this.waterCycleTime >= cfg.periodSeconds) {
+                this.waterCycleTime -= cfg.periodSeconds;
+                this.waterWaveIndex = (this.waterWaveIndex + 1) % l5Waves.length;
+                cfg = l5Waves[this.waterWaveIndex];
             }
-            peakScale = env.peakRatio ?? 1.0;
-            surgeLabel = env.label ?? 'Extreme Surge';
+            this._waterProfile = cfg;
         } else {
             this.waterCycleTime = (this.waterCycleTime + dt) % cfg.periodSeconds;
         }
 
         const t = this.waterCycleTime;
-        const tWarn = env.safeDuration;
-        const tRise = tWarn + env.warningDuration;
-        const tHigh = tRise + env.risingDuration;
-        const tRecede = tHigh + env.highWaterDuration;
+        const tWarn = cfg.safeDuration;
+        const tRise = tWarn + cfg.warningDuration;
+        const tHigh = tRise + cfg.risingDuration;
+        const tRecede = tHigh + cfg.highWaterDuration;
 
         let phase = WaterPhase.SAFE;
-        let levelRatio = 0;
+        let waveLevelRatio = 0;
         let countdownSeconds = 0;
         let countdownLabel = '';
+        const surgePrefix = l5Waves.length > 0 ? `Surge #${this.waterWaveIndex + 1} · ` : '';
 
         if (t < tWarn) {
             phase = WaterPhase.SAFE;
-            levelRatio = 0;
+            waveLevelRatio = 0;
             countdownSeconds = tRise - t;
-            countdownLabel = `Rise in ${countdownSeconds.toFixed(1)}s`;
+            countdownLabel = `${surgePrefix}Rise ${countdownSeconds.toFixed(1)}s`;
         } else if (t < tRise) {
             phase = WaterPhase.WARNING;
-            levelRatio = 0;
+            waveLevelRatio = 0;
             countdownSeconds = tRise - t;
-            countdownLabel = surgeLabel
-                ? `${surgeLabel} ${countdownSeconds.toFixed(1)}s`
-                : `Warning ${countdownSeconds.toFixed(1)}s`;
+            countdownLabel = `${surgePrefix}Warn ${countdownSeconds.toFixed(1)}s`;
         } else if (t < tHigh) {
             phase = WaterPhase.RISING;
-            levelRatio = smoothstep((t - tRise) / env.risingDuration) * peakScale;
+            waveLevelRatio = smoothstep((t - tRise) / cfg.risingDuration);
             countdownSeconds = tHigh - t;
-            countdownLabel = `Rising ${countdownSeconds.toFixed(1)}s`;
+            countdownLabel = `${surgePrefix}Rising ${countdownSeconds.toFixed(1)}s`;
         } else if (t < tRecede) {
             phase = WaterPhase.HIGH_WATER;
-            levelRatio = peakScale;
+            waveLevelRatio = 1;
             countdownSeconds = tRecede - t;
-            countdownLabel = `Drain in ${countdownSeconds.toFixed(1)}s`;
+            countdownLabel = `${surgePrefix}Drain ${countdownSeconds.toFixed(1)}s`;
         } else {
             phase = WaterPhase.RECEDING;
-            levelRatio = (1 - smoothstep((t - tRecede) / env.recedingDuration)) * peakScale;
-            countdownSeconds = period - t;
-            countdownLabel = `Draining ${countdownSeconds.toFixed(1)}s`;
+            waveLevelRatio = 1 - smoothstep((t - tRecede) / cfg.recedingDuration);
+            countdownSeconds = cfg.periodSeconds - t;
+            countdownLabel = `${surgePrefix}Ebb ${countdownSeconds.toFixed(1)}s`;
         }
 
-        const peakY = cfg.surgePeakWaterY ?? cfg.highWaterY;
-        const waterY = cfg.lowWaterY + (peakY - cfg.lowWaterY) * levelRatio;
+        const waterY = cfg.lowWaterY + (cfg.highWaterY - cfg.lowWaterY) * waveLevelRatio;
+        const gaugeHighY = l5Waves.length > 0
+            ? (HAZARD_CONFIG.level5WaterCycle?.highWaterY ?? cfg.highWaterY)
+            : cfg.highWaterY;
+        const levelRatio = Math.max(
+            0,
+            Math.min(1, (cfg.lowWaterY - waterY) / Math.max(1, cfg.lowWaterY - gaugeHighY))
+        );
+
+        const prevInputSub = this.water.inputSubmerged;
+        const prevSubNodes = this.water.submergedNodeIds ?? [];
+        const prevSubCount = this.water.submergedControlCount ?? 0;
         this.water = {
             phase,
             levelRatio,
             levelPercent: Math.round(levelRatio * 100),
             waterY,
+            peakWaterY: cfg.highWaterY,
+            waveIndex: this.waterWaveIndex,
+            waveCount: Math.max(1, l5Waves.length),
+            surgeLabel: cfg.label ?? 'Tide Cycle',
             leversSubmerged: waterY <= cfg.leverSubmergeY,
             inputSubmerged: prevInputSub,
-            submergedNodeIds: prevSubmergedIds,
-            surgeLabel,
-            isExtreme: Boolean(cfg.surgeProfiles),
+            submergedNodeIds: prevSubNodes,
+            submergedControlCount: prevSubCount,
             countdownSeconds,
             countdownLabel,
         };
@@ -715,16 +764,16 @@ export class HazardSystem {
     }
 
     /**
-     * Updates slipping mainspring coils along linear, curved arc, figure-8, or orbital tracks.
+     * Updates slipping mainspring coils along linear, arc, orbital, figure-8, or zigzag tracks.
      * @param {number} dt
      * @returns {boolean} True if any coil entered WARNING this step.
      */
     _updateCoils(dt) {
         if (this.elapsedTime < HAZARD_CONFIG.startupGraceSeconds) {
             for (const coil of this.coils) {
-                const rest = this._evaluateCoilPoint(coil, 0, 0);
-                coil.x = rest.x;
-                coil.y = rest.y;
+                const restPt = evaluateCoilTrackPoint(coil, 0);
+                coil.x = restPt.x;
+                coil.y = restPt.y;
                 coil.state = CoilState.RESTING;
                 coil.isDangerous = false;
                 coil.warningPulse = 0;
@@ -743,36 +792,36 @@ export class HazardSystem {
             const forward = localT < halfCycle;
             const subT = forward ? localT : localT - halfCycle;
 
-            const idleTime = Math.max(0.4, halfCycle * 0.2);
+            const idleTime = Math.max(0.36, halfCycle * 0.18);
             const warnEnd = idleTime + coil.warningDuration;
+            const isLoopPattern = coil.pattern === 'orbital' || coil.pattern === 'figure_eight';
 
-            let progress = forward ? 0 : 1;
+            let progress = isLoopPattern ? (forward ? 0 : 0.5) : (forward ? 0 : 1);
             let state = CoilState.RESTING;
             let isDangerous = false;
 
             if (subT < idleTime) {
                 state = CoilState.RESTING;
-                progress = forward ? 0 : 1;
             } else if (subT < warnEnd) {
                 state = CoilState.WARNING;
-                progress = forward ? 0 : 1;
                 coil.warningPulse = (subT - idleTime) / coil.warningDuration;
             } else {
                 state = CoilState.SLIPPING;
                 isDangerous = true;
                 const moveSpan = Math.max(0.2, halfCycle - warnEnd);
                 const frac = smoothstep((subT - warnEnd) / moveSpan);
-                progress = forward ? frac : 1 - frac;
+                progress = isLoopPattern
+                    ? (forward ? frac * 0.5 : 0.5 + frac * 0.5)
+                    : (forward ? frac : 1 - frac);
                 coil.angle += dt * (forward ? 9.5 : -9.5);
             }
 
             const jitter =
                 state === CoilState.WARNING ? Math.sin(activeTime * 42) * 2.5 : 0;
+            const pos = evaluateCoilTrackPoint(coil, progress);
 
-            const pt = this._evaluateCoilPoint(coil, progress, localT / coil.cycleSeconds);
-            const clamped = this._clampPointToInterior(pt.x + jitter, pt.y, coil.radius);
-            coil.x = clamped.x;
-            coil.y = clamped.y;
+            coil.x = pos.x + jitter;
+            coil.y = pos.y;
             coil.state = state;
             coil.isDangerous = isDangerous;
 
@@ -784,37 +833,8 @@ export class HazardSystem {
         return anyWarned;
     }
 
-    _evaluateCoilPoint(coil, progress, cycleFrac) {
-        const pattern = coil.pattern ?? 'linear';
-        if (pattern === 'arc') {
-            const bow = Math.sin(progress * Math.PI);
-            return {
-                x: coil.start.x + (coil.end.x - coil.start.x) * progress + (coil.bowX ?? 0) * bow,
-                y: coil.start.y + (coil.end.y - coil.start.y) * progress + (coil.bowY ?? 0) * bow,
-            };
-        }
-        if (pattern === 'figure_eight' && coil.center) {
-            const theta = progress * Math.PI;
-            return {
-                x: coil.center.x + Math.sin(theta * 2) * (coil.rx ?? 95) * 0.5 + Math.cos(theta) * (coil.rx ?? 95) * 0.5,
-                y: coil.center.y + Math.sin(theta * 2) * (coil.ry ?? 60),
-            };
-        }
-        if (pattern === 'orbital' && coil.center) {
-            const theta = cycleFrac * Math.PI * 2;
-            return {
-                x: coil.center.x + Math.cos(theta) * (coil.rx ?? 120),
-                y: coil.center.y + Math.sin(theta) * (coil.ry ?? 22),
-            };
-        }
-        return {
-            x: coil.start.x + (coil.end.x - coil.start.x) * progress,
-            y: coil.start.y + (coil.end.y - coil.start.y) * progress,
-        };
-    }
-
     /**
-     * Updates all Level 3-5 moving clockwork obstacles cleanly via type-keyed handlers.
+     * Updates all moving clockwork obstacles cleanly via type-keyed handlers.
      * @param {number} dt
      * @returns {{ warned: boolean, type: string | null }}
      */
@@ -825,10 +845,8 @@ export class HazardSystem {
 
         const handlers = {
             [ObstacleType.GEAR_BARRIER]: (obs, activeTime) => this._updateGearBarrier(obs, activeTime, dt),
-            [ObstacleType.SLIDING_BLOCK]: (obs, activeTime) =>
-                this._updateReciprocatingBox(obs, activeTime, obs.slideDuration ?? 1.2),
-            [ObstacleType.MOVING_PLATFORM]: (obs, activeTime) =>
-                this._updateReciprocatingBox(obs, activeTime, obs.travelDuration ?? obs.slideDuration ?? 1.2),
+            [ObstacleType.SLIDING_BLOCK]: (obs, activeTime) => this._updateSlidingBlock(obs, activeTime),
+            [ObstacleType.MOVING_PLATFORM]: (obs, activeTime) => this._updateSlidingBlock(obs, activeTime),
             [ObstacleType.PENDULUM_HAMMER]: (obs, activeTime) => this._updatePendulumHammer(obs, activeTime),
             [ObstacleType.CLOCKWORK_ARM]: (obs, activeTime) => this._updateClockworkArm(obs, activeTime),
         };
@@ -887,8 +905,8 @@ export class HazardSystem {
         }
     }
 
-    _updateReciprocatingBox(obs, activeTime, moveDuration) {
-        const halfCycle = obs.dwellDuration + obs.warningDuration + moveDuration;
+    _updateSlidingBlock(obs, activeTime) {
+        const halfCycle = obs.dwellDuration + obs.warningDuration + obs.slideDuration;
         const cycle = halfCycle * 2;
         const localT = (activeTime + obs.initialOffset) % cycle;
         const forward = localT < halfCycle;
@@ -911,7 +929,7 @@ export class HazardSystem {
             obs.state = ObstacleState.ACTIVE;
             obs.isDangerous = true;
             obs.warningPulse = 1;
-            const frac = smoothstep((subT - warnEnd) / Math.max(0.15, moveDuration));
+            const frac = smoothstep((subT - warnEnd) / Math.max(0.15, obs.slideDuration));
             progress = forward ? frac : 1 - frac;
         }
 
@@ -1060,8 +1078,8 @@ export class HazardSystem {
             y,
             radius: 6,
             maxRadius: 68,
-            life: 0.42,
-            maxLife: 0.42,
+            life: 0.45,
+            maxLife: 0.45,
         });
         return { hit: true, x, y, sourceType, sourceLabel };
     }
@@ -1210,15 +1228,16 @@ export class HazardSystem {
             s.y += s.vy * dt;
             s.vy += 180 * dt;
         }
+
         for (let i = this.impactRings.length - 1; i >= 0; i--) {
-            const r = this.impactRings[i];
-            r.life -= dt;
-            if (r.life <= 0) {
+            const ring = this.impactRings[i];
+            ring.life -= dt;
+            if (ring.life <= 0) {
                 this.impactRings.splice(i, 1);
                 continue;
             }
-            const t = 1 - r.life / r.maxLife;
-            r.radius = 6 + (r.maxRadius - 6) * t;
+            const t = 1 - ring.life / ring.maxLife;
+            ring.radius = 6 + (ring.maxRadius - 6) * t;
         }
     }
 
@@ -1269,6 +1288,36 @@ export class HazardSystem {
             const t = 1 - r.life / r.maxLife;
             r.radius = 4 + (r.maxRadius - 4) * t;
         }
+
+        // Spawn rising water bubbles during elevated/warning water phases in Level 5
+        if (this.levelNumber >= 5 && this.water.levelRatio > 0.12) {
+            const spawnRate = this.water.phase === WaterPhase.RISING ? 14 : 6;
+            this._bubbleSpawnAccumulator += dt * spawnRate;
+            while (this._bubbleSpawnAccumulator >= 1) {
+                this._bubbleSpawnAccumulator -= 1;
+                const phaseSeed = (this.elapsedTime * 197 + this.waterBubbles.length * 61) % 1;
+                const bx = 130 + phaseSeed * 1020;
+                const by = 708;
+                const life = Math.max(0.4, Math.min(1.6, (by - this.water.waterY) / 95));
+                this.waterBubbles.push({
+                    x: bx,
+                    y: by,
+                    vy: -(75 + ((this.waterBubbles.length * 17) % 50)),
+                    radius: 1.8 + (this.waterBubbles.length % 3) * 0.9,
+                    life,
+                    maxLife: life,
+                });
+            }
+        }
+
+        for (let i = this.waterBubbles.length - 1; i >= 0; i--) {
+            const b = this.waterBubbles[i];
+            b.life -= dt;
+            b.y += b.vy * dt;
+            if (b.life <= 0 || b.y <= this.water.waterY + 2) {
+                this.waterBubbles.splice(i, 1);
+            }
+        }
     }
 
     /**
@@ -1316,6 +1365,10 @@ export class HazardSystem {
             levelNumber: this.levelNumber,
             challengeIndex: this.challengeIndex,
             inStartupGrace: this.elapsedTime < HAZARD_CONFIG.startupGraceSeconds,
+            survivalTier: this.survivalTier,
+            hazardTimeScale: this.hazardTimeScale,
+            waterTimeScale: this.waterTimeScale,
+            waterProfile: this._waterProfile,
             water: this.water,
             coils: this.coils,
             obstacles: this.obstacles,
@@ -1323,15 +1376,13 @@ export class HazardSystem {
             impactRings: this.impactRings,
             splashes: this.splashes,
             waterRipples: this.waterRipples,
+            waterBubbles: this.waterBubbles,
             collisionCooldown: this.collisionCooldown,
             recoveryStunRemaining: this.recoveryStunRemaining,
             hazardHits: this.hazardHits,
             maxHazardHits: this.maxHazardHits,
             blockedLeverFlash: this.blockedLeverFlash,
             lastImpact: this.lastImpact,
-            escalationTier: this.escalationTier,
-            escalationMultiplier: this.escalationMultiplier,
-            escalationLabel: this.escalationLabel,
             shakeOffset: this.getScreenShakeOffset(),
         };
     }

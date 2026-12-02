@@ -201,6 +201,25 @@ export class SoundFeedback {
     }
 
     /**
+     * Plays an urgent double-pulse tide alarm before major Level 5 water surges.
+     * @param {{ muted: boolean, sfxVolume: number }} options
+     */
+    playWaterSurgeAlert({ muted, sfxVolume }) {
+        this._playTone({ muted, sfxVolume, type: 'sine', freqStart: 440, freqEnd: 295, duration: 0.18, gainPeak: 0.11 });
+        window.setTimeout(() => {
+            this._playTone({ muted, sfxVolume, type: 'triangle', freqStart: 510, freqEnd: 320, duration: 0.22, gainPeak: 0.095 });
+        }, 145);
+    }
+
+    /**
+     * Plays an ascending mechanical tension tone when survival difficulty escalates.
+     * @param {{ muted: boolean, sfxVolume: number }} options
+     */
+    playDifficultyEscalation({ muted, sfxVolume }) {
+        this._playTone({ muted, sfxVolume, type: 'triangle', freqStart: 480, freqEnd: 760, duration: 0.16, gainPeak: 0.08 });
+    }
+
+    /**
      * Plays a liquid splash shimmer when floodwater rises over controls.
      * @param {{ muted: boolean, sfxVolume: number }} options
      */
@@ -238,17 +257,6 @@ export class SoundFeedback {
      */
     playSectionComplete({ muted, sfxVolume }) {
         this._playTone({ muted, sfxVolume, type: 'triangle', freqStart: 587, freqEnd: 880, duration: 0.18, gainPeak: 0.09 });
-    }
-
-    /**
-     * Plays a resonant chamber warning chime when extreme survival intensity escalates.
-     * @param {{ muted: boolean, sfxVolume: number }} options
-     */
-    playEscalationAlert({ muted, sfxVolume }) {
-        this._playTone({ muted, sfxVolume, type: 'sawtooth', freqStart: 440, freqEnd: 660, duration: 0.16, gainPeak: 0.065 });
-        window.setTimeout(() => {
-            this._playTone({ muted, sfxVolume, type: 'triangle', freqStart: 660, freqEnd: 880, duration: 0.18, gainPeak: 0.075 });
-        }, 90);
     }
 
     /**

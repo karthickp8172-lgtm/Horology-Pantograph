@@ -1,5 +1,11 @@
 import { GAME_CONFIG, HAZARD_CONFIG, PALETTE, WATCH_LAYOUT } from './config.js';
-import { CoilState, ObstacleState, ObstacleType, WaterPhase } from './hazards.js';
+import {
+    CoilState,
+    evaluateCoilTrackPoint,
+    ObstacleState,
+    ObstacleType,
+    WaterPhase,
+} from './hazards.js';
 import { GameState } from './state.js';
 
 const GEAR_TONES = Object.freeze({
@@ -339,12 +345,15 @@ export class Renderer {
         }
 
         // Depth gauge ruler on right inner pillar face
-        const waterCfg = HAZARD_CONFIG.waterCycle;
+        const waterCfg = hazards?.waterProfile ?? HAZARD_CONFIG.waterCycle;
+        const gaugeHighY = hazards?.levelNumber >= 5
+            ? (HAZARD_CONFIG.level5WaterCycle?.highWaterY ?? waterCfg.highWaterY)
+            : waterCfg.highWaterY;
         ctx.save();
         ctx.strokeStyle = 'rgba(145, 226, 240, 0.45)';
         ctx.lineWidth = 1.2;
         for (let pct = 0; pct <= 100; pct += 25) {
-            const gy = waterCfg.lowWaterY + (waterCfg.highWaterY - waterCfg.lowWaterY) * (pct / 100);
+            const gy = waterCfg.lowWaterY + (gaugeHighY - waterCfg.lowWaterY) * (pct / 100);
             ctx.beginPath();
             ctx.moveTo(1158, gy);
             ctx.lineTo(1172, gy);
@@ -416,7 +425,7 @@ export class Renderer {
      * @param {number} ambientTime
      */
     _drawChamberWater(ctx, hazards, ambientTime) {
-        const { waterY, phase, isExtreme } = hazards.water;
+        const { waterY, phase } = hazards.water;
         const channelBottom = 720;
         const isWarn = phase === WaterPhase.WARNING;
 
@@ -425,37 +434,45 @@ export class Renderer {
         ctx.fillStyle = '#251a10';
         ctx.fillRect(108, HAZARD_CONFIG.waterCycle.lowWaterY - 4, this.logicalWidth - 216, 6);
 
-        // Warning glow band & dramatic wall beacons before rising
+        // Warning glow band along the bottom & surge peak marker before rising
         if (isWarn) {
-            const pulse = 0.2 + Math.abs(Math.sin(ambientTime * (isExtreme ? 12 : 8))) * 0.34;
-            ctx.fillStyle = isExtreme
-                ? `rgba(240, 96, 82, ${pulse.toFixed(3)})`
-                : `rgba(235, 179, 82, ${pulse.toFixed(3)})`;
-            ctx.fillRect(108, waterY - 12, this.logicalWidth - 216, 12);
+            const pulse = 0.2 + Math.abs(Math.sin(ambientTime * 8)) * 0.28;
+            ctx.fillStyle = `rgba(235, 179, 82, ${pulse.toFixed(3)})`;
+            ctx.fillRect(108, waterY - 10, this.logicalWidth - 216, 10);
 
-            if (isExtreme) {
-                ctx.fillStyle = `rgba(240, 82, 108, ${(pulse * 0.65).toFixed(3)})`;
-                ctx.fillRect(108, 470, 8, waterY - 470);
-                ctx.fillRect(this.logicalWidth - 116, 470, 8, waterY - 470);
+            if (hazards.levelNumber >= 5 && Number.isFinite(hazards.water?.peakWaterY)) {
+                const peakY = hazards.water.peakWaterY;
+                ctx.save();
+                ctx.setLineDash([8, 6]);
+                ctx.strokeStyle = `rgba(248, 223, 156, ${(0.35 + pulse * 0.65).toFixed(3)})`;
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(108, peakY);
+                ctx.lineTo(this.logicalWidth - 108, peakY);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                this._drawCanvasTag(ctx, 184, peakY - 12, `SURGE PEAK (${hazards.water.surgeLabel ?? 'HIGH'})`);
+                ctx.restore();
             }
         }
 
         // Subterranean water body
         const waterGrad = ctx.createLinearGradient(0, waterY, 0, channelBottom);
-        waterGrad.addColorStop(0, isExtreme ? 'rgba(54, 176, 198, 0.62)' : 'rgba(44, 152, 176, 0.54)');
-        waterGrad.addColorStop(0.45, 'rgba(18, 76, 98, 0.76)');
+        waterGrad.addColorStop(0, 'rgba(44, 152, 176, 0.56)');
+        waterGrad.addColorStop(0.45, 'rgba(18, 76, 98, 0.75)');
         waterGrad.addColorStop(1, 'rgba(7, 28, 40, 0.94)');
         ctx.fillStyle = waterGrad;
 
-        const baseAmp = phase === WaterPhase.RISING || phase === WaterPhase.HIGH_WATER ? 4.2 : 2.4;
-        const waveAmp = isExtreme ? baseAmp * 1.45 : baseAmp;
-        const waveSpeed = phase === WaterPhase.RISING ? (isExtreme ? 5.6 : 4.2) : 2.2;
+        const isExtremeWave = hazards.levelNumber >= 5;
+        const waveAmp = phase === WaterPhase.RISING || phase === WaterPhase.HIGH_WATER
+            ? (isExtremeWave ? 5.6 : 4.2)
+            : 2.4;
+        const waveSpeed = phase === WaterPhase.RISING ? (isExtremeWave ? 5.4 : 4.2) : 2.1;
 
         ctx.beginPath();
         ctx.moveTo(108, channelBottom);
-        for (let x = 108; x <= this.logicalWidth - 108; x += 20) {
-            const harmonic = isExtreme ? Math.cos(x * 0.045 - ambientTime * waveSpeed * 1.3) * 2.2 : 0;
-            const wave = Math.sin(x * 0.022 + ambientTime * waveSpeed) * waveAmp + harmonic;
+        for (let x = 108; x <= this.logicalWidth - 108; x += 24) {
+            const wave = Math.sin(x * 0.022 + ambientTime * waveSpeed) * waveAmp;
             ctx.lineTo(x, waterY + wave);
         }
         ctx.lineTo(this.logicalWidth - 108, channelBottom);
@@ -464,27 +481,35 @@ export class Renderer {
 
         // Shimmering surface crest line
         ctx.strokeStyle = isWarn
-            ? (isExtreme ? 'rgba(255, 168, 120, 0.9)' : 'rgba(248, 223, 156, 0.75)')
-            : (isExtreme ? 'rgba(182, 245, 255, 0.85)' : 'rgba(155, 232, 245, 0.65)');
-        ctx.lineWidth = isExtreme ? 2.6 : 2;
+            ? 'rgba(248, 223, 156, 0.78)'
+            : 'rgba(155, 232, 245, 0.68)';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        for (let x = 108; x <= this.logicalWidth - 108; x += 20) {
-            const harmonic = isExtreme ? Math.cos(x * 0.045 - ambientTime * waveSpeed * 1.3) * 2.2 : 0;
-            const wave = Math.sin(x * 0.022 + ambientTime * waveSpeed) * waveAmp + harmonic;
+        for (let x = 108; x <= this.logicalWidth - 108; x += 24) {
+            const wave = Math.sin(x * 0.022 + ambientTime * waveSpeed) * waveAmp;
             if (x === 108) ctx.moveTo(x, waterY + wave);
             else ctx.lineTo(x, waterY + wave);
         }
         ctx.stroke();
 
-        if (isExtreme && hazards.water.levelRatio > 0.25) {
-            ctx.strokeStyle = 'rgba(130, 225, 245, 0.22)';
+        // Secondary opposing swell crest & rising bubbles in Level 5 extreme surges
+        if (isExtremeWave && hazards.water?.levelRatio > 0.05) {
+            ctx.strokeStyle = 'rgba(122, 219, 240, 0.34)';
             ctx.lineWidth = 1.4;
             ctx.beginPath();
-            for (let x = 120; x <= this.logicalWidth - 120; x += 24) {
-                const subWave = Math.sin(x * 0.03 - ambientTime * 2.8) * 3.5;
-                if (x === 120) ctx.moveTo(x, waterY + 18 + subWave);
-                else ctx.lineTo(x, waterY + 18 + subWave);
+            for (let x = 108; x <= this.logicalWidth - 108; x += 24) {
+                const wave2 = Math.cos(x * 0.031 - ambientTime * (waveSpeed * 0.85)) * (waveAmp * 0.65);
+                if (x === 108) ctx.moveTo(x, waterY + 6 + wave2);
+                else ctx.lineTo(x, waterY + 6 + wave2);
             }
+            ctx.stroke();
+        }
+        for (const b of hazards.waterBubbles ?? []) {
+            const alpha = Math.max(0, b.life / Math.max(0.01, b.maxLife));
+            ctx.strokeStyle = `rgba(180, 242, 255, ${(alpha * 0.55).toFixed(3)})`;
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
             ctx.stroke();
         }
 
@@ -520,39 +545,17 @@ export class Renderer {
         ctx.save();
 
         for (const coil of hazards.coils) {
-            // Visible predefined rail track (linear, arc, orbital, or figure-8)
+            // Visible predefined rail track (linear, arc, orbital, figure-8, or zigzag)
             ctx.save();
             ctx.setLineDash([5, 6]);
             ctx.strokeStyle = 'rgba(229, 190, 107, 0.24)';
             ctx.lineWidth = 2;
+            const steps = (coil.pattern && coil.pattern !== 'linear') ? 36 : 1;
             ctx.beginPath();
-            if (coil.pattern === 'arc') {
-                const steps = 20;
-                for (let i = 0; i <= steps; i++) {
-                    const p = i / steps;
-                    const bow = Math.sin(p * Math.PI);
-                    const tx = coil.start.x + (coil.end.x - coil.start.x) * p + (coil.bowX ?? 0) * bow;
-                    const ty = coil.start.y + (coil.end.y - coil.start.y) * p + (coil.bowY ?? 0) * bow;
-                    if (i === 0) ctx.moveTo(tx, ty);
-                    else ctx.lineTo(tx, ty);
-                }
-            } else if (coil.pattern === 'figure_eight' && coil.center) {
-                const steps = 36;
-                for (let i = 0; i <= steps; i++) {
-                    const theta = (i / steps) * Math.PI;
-                    const tx =
-                        coil.center.x +
-                        Math.sin(theta * 2) * (coil.rx ?? 95) * 0.5 +
-                        Math.cos(theta) * (coil.rx ?? 95) * 0.5;
-                    const ty = coil.center.y + Math.sin(theta * 2) * (coil.ry ?? 60);
-                    if (i === 0) ctx.moveTo(tx, ty);
-                    else ctx.lineTo(tx, ty);
-                }
-            } else if (coil.pattern === 'orbital' && coil.center) {
-                ctx.ellipse(coil.center.x, coil.center.y, coil.rx ?? 120, coil.ry ?? 22, 0, 0, Math.PI * 2);
-            } else {
-                ctx.moveTo(coil.start.x, coil.start.y);
-                ctx.lineTo(coil.end.x, coil.end.y);
+            for (let sIdx = 0; sIdx <= steps; sIdx++) {
+                const pt = evaluateCoilTrackPoint(coil, sIdx / steps);
+                if (sIdx === 0) ctx.moveTo(pt.x, pt.y);
+                else ctx.lineTo(pt.x, pt.y);
             }
             ctx.stroke();
             ctx.restore();
@@ -620,21 +623,27 @@ export class Renderer {
             ctx.restore();
         }
 
-        // Collision shockwave rings & spark bursts
-        for (const r of hazards.impactRings ?? []) {
-            const alpha = Math.max(0, r.life / Math.max(0.01, r.maxLife));
-            ctx.strokeStyle = `rgba(240, 82, 108, ${(alpha * 0.85).toFixed(3)})`;
-            ctx.lineWidth = 2.6 * alpha + 0.8;
-            ctx.beginPath();
-            ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
-            ctx.stroke();
-        }
+        // Collision spark burst & shockwave rings
         for (const s of hazards.sparks) {
             const alpha = Math.max(0, s.life / s.maxLife);
             ctx.fillStyle = `rgba(255, 210, 120, ${alpha.toFixed(3)})`;
             ctx.beginPath();
             ctx.arc(s.x, s.y, 2.8 * alpha + 1, 0, Math.PI * 2);
             ctx.fill();
+        }
+        for (const ring of hazards.impactRings ?? []) {
+            const alpha = Math.max(0, ring.life / Math.max(0.01, ring.maxLife));
+            ctx.strokeStyle = `rgba(240, 82, 108, ${(alpha * 0.85).toFixed(3)})`;
+            ctx.lineWidth = 3 * alpha + 0.8;
+            ctx.beginPath();
+            ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(248, 223, 156, ${(alpha * 0.65).toFixed(3)})`;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(ring.x, ring.y, ring.radius * 0.68, 0, Math.PI * 2);
+            ctx.stroke();
         }
 
         ctx.restore();
@@ -837,34 +846,33 @@ export class Renderer {
         const colors = this._getObstacleColors(obs, ambientTime);
         const halfW = obs.width * 0.5;
         const halfH = obs.height * 0.5;
-        const minX = Math.min(obs.start.x, obs.end.x) - halfW - 4;
-        const maxX = Math.max(obs.start.x, obs.end.x) + halfW + 4;
+        const minX = Math.min(obs.start.x, obs.end.x) - halfW - 6;
+        const maxX = Math.max(obs.start.x, obs.end.x) + halfW + 6;
         const minY = Math.min(obs.start.y, obs.end.y) - halfH - 6;
         const maxY = Math.max(obs.start.y, obs.end.y) + halfH + 6;
 
         ctx.save();
-        // Vertical / travel guide columns and danger envelope
-        ctx.strokeStyle = 'rgba(229, 190, 107, 0.24)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(obs.start.x - halfW * 0.55, minY);
-        ctx.lineTo(obs.end.x - halfW * 0.55, maxY);
-        ctx.moveTo(obs.start.x + halfW * 0.55, minY);
-        ctx.lineTo(obs.end.x + halfW * 0.55, maxY);
-        ctx.stroke();
-
-        ctx.setLineDash([5, 5]);
+        // Dual vertical guide rails & counterweight track envelope
+        ctx.strokeStyle = 'rgba(204, 154, 78, 0.35)';
+        ctx.lineWidth = 4;
+        for (const offsetX of [-halfW + 8, halfW - 8]) {
+            ctx.beginPath();
+            ctx.moveTo(obs.start.x + offsetX, minY + 4);
+            ctx.lineTo(obs.end.x + offsetX, maxY - 4);
+            ctx.stroke();
+        }
         ctx.strokeStyle = colors.stroke;
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([5, 5]);
         ctx.strokeRect(minX, minY, maxX - minX, maxY - minY);
         ctx.setLineDash([]);
 
-        // Reciprocating toothed mechanical platform carriage
+        // Platform carriage body
         ctx.translate(obs.x, obs.y);
         const platGrad = ctx.createLinearGradient(0, -halfH, 0, halfH);
-        platGrad.addColorStop(0, colors.isActive ? '#e37e62' : '#d2a252');
-        platGrad.addColorStop(0.5, colors.isActive ? '#802323' : '#6c491d');
-        platGrad.addColorStop(1, '#261709');
+        platGrad.addColorStop(0, colors.isActive ? '#e38063' : '#ecc574');
+        platGrad.addColorStop(0.45, colors.isActive ? '#8f2929' : '#855a22');
+        platGrad.addColorStop(1, '#2a1809');
         ctx.fillStyle = platGrad;
         ctx.beginPath();
         ctx.roundRect(-halfW, -halfH, obs.width, obs.height, 4);
@@ -874,11 +882,13 @@ export class Renderer {
         ctx.lineWidth = colors.isActive || colors.isWarn ? 2.4 : 1.5;
         ctx.stroke();
 
+        // Corner rivets & indicator lenses
         ctx.fillStyle = colors.isActive ? PALETTE.rubyGlow : PALETTE.brassBright;
-        ctx.beginPath();
-        ctx.arc(-halfW + 8, 0, 3, 0, Math.PI * 2);
-        ctx.arc(halfW - 8, 0, 3, 0, Math.PI * 2);
-        ctx.fill();
+        for (const rx of [-halfW + 8, halfW - 8]) {
+            ctx.beginPath();
+            ctx.arc(rx, 0, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+        }
         ctx.restore();
 
         this._drawWarningBeacon(ctx, obs.x, obs.y - halfH - 10, obs, ambientTime);
@@ -1418,32 +1428,43 @@ export class Renderer {
         ctx.stroke();
         ctx.restore();
 
-        if (viewState.hazards?.enabled) {
-            this._drawChamberStructures(ctx, viewState.ambientTime, viewState.hazards);
+        // Ornate antique brass flanking columns (and interactive lower controls when hazards enabled)
+        const hazards = viewState.hazards;
+        if (hazards?.enabled) {
+            this._drawChamberStructures(ctx, viewState.ambientTime, hazards);
 
-            // Cathedral warning lamp sconces on both upper pillars during survival alerts
-            const hasAlert =
-                viewState.hazards.water?.phase === WaterPhase.WARNING ||
-                viewState.hazards.water?.phase === WaterPhase.RISING ||
-                viewState.hazards.coils?.some((c) => c.state === CoilState.WARNING) ||
-                viewState.hazards.obstacles?.some((o) => o.state === ObstacleState.WARNING);
-            if (hasAlert) {
-                const lampPulse = 0.5 + 0.5 * Math.sin(viewState.ambientTime * 14);
-                const dangerActive =
-                    viewState.hazards.water?.phase === WaterPhase.WARNING ||
-                    viewState.hazards.water?.phase === WaterPhase.RISING;
-                const lampColor = dangerActive
-                    ? `rgba(240, 82, 108, ${(0.5 + lampPulse * 0.48).toFixed(3)})`
-                    : `rgba(248, 190, 82, ${(0.45 + lampPulse * 0.48).toFixed(3)})`;
+            // Cathedral warning indicator lamps atop flanking columns
+            const hasWarn =
+                hazards.water?.phase === WaterPhase.WARNING ||
+                hazards.coils?.some((c) => c.state === CoilState.WARNING) ||
+                hazards.obstacles?.some((o) => o.state === ObstacleState.WARNING);
+            const hasDanger =
+                hazards.recoveryStunRemaining > 0 ||
+                hazards.water?.inputSubmerged ||
+                hazards.coils?.some((c) => c.isDangerous) ||
+                hazards.obstacles?.some((o) => o.isDangerous);
+
+            if (hasWarn || hasDanger) {
+                const pulse = 0.5 + 0.5 * Math.sin(viewState.ambientTime * 14);
                 for (const lx of [90, 1190]) {
-                    ctx.fillStyle = lampColor;
+                    const lampColor = hasDanger
+                        ? `rgba(240, 82, 108, ${(0.35 + pulse * 0.4).toFixed(3)})`
+                        : `rgba(248, 190, 82, ${(0.3 + pulse * 0.38).toFixed(3)})`;
+                    const glow = ctx.createRadialGradient(lx, 76, 4, lx, 76, 48);
+                    glow.addColorStop(0, lampColor);
+                    glow.addColorStop(1, 'rgba(248, 190, 82, 0)');
+                    ctx.fillStyle = glow;
                     ctx.beginPath();
-                    ctx.arc(lx, 128, 9 + lampPulse * 4, 0, Math.PI * 2);
+                    ctx.arc(lx, 76, 48, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = hasDanger ? PALETTE.rubyGlow : PALETTE.goldHighlight;
+                    ctx.beginPath();
+                    ctx.arc(lx, 76, 7.5, 0, Math.PI * 2);
                     ctx.fill();
                 }
             }
         } else {
-            // Ornate antique brass flanking columns (non-hazard preview)
             for (const px of [72, 1172]) {
                 const pGrad = ctx.createLinearGradient(px, 0, px + 36, 0);
                 pGrad.addColorStop(0, '#3a2410');
@@ -1457,8 +1478,8 @@ export class Renderer {
         }
 
         ctx.restore();
-        if (viewState.hazards?.enabled) {
-            this._drawChamberAtmosphere(ctx, viewState.ambientTime, viewState.hazards);
+        if (hazards?.enabled) {
+            this._drawChamberAtmosphere(ctx, viewState.ambientTime, hazards);
         } else {
             this._drawAtmosphericGlow(ctx, viewState.ambientTime);
         }
@@ -2587,25 +2608,15 @@ export class Renderer {
         }
 
         // 4. Pivot joints, relay hubs, and anchor pedestal
-        const submergedSet = new Set(hazards?.water?.submergedNodeIds ?? []);
+        const submergedNodes = new Set(hazards?.enabled ? (hazards.water?.submergedNodeIds ?? []) : []);
         for (const joint of pantograph.joints) {
+            const isSubmerged = submergedNodes.has(joint.id);
             if (joint.role === 'anchor') {
                 this._drawPantographAnchor(ctx, joint);
             } else if (joint.role === 'relay') {
-                this._drawPantographRelay(ctx, joint);
+                this._drawPantographRelay(ctx, joint, isSubmerged);
             } else if (joint.role === 'elbow' || joint.role === 'pivot') {
-                this._drawPantographPivot(ctx, joint, joint.role === 'elbow');
-            }
-
-            if (submergedSet.has(joint.id) && joint.role !== 'input') {
-                const subPulse = 0.45 + 0.45 * Math.sin(ambientTime * 10);
-                ctx.save();
-                ctx.strokeStyle = `rgba(122, 219, 240, ${subPulse.toFixed(3)})`;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.arc(joint.x, joint.y, 13, 0, Math.PI * 2);
-                ctx.stroke();
-                ctx.restore();
+                this._drawPantographPivot(ctx, joint, joint.role === 'elbow', isSubmerged);
             }
         }
 
@@ -2794,15 +2805,22 @@ export class Renderer {
      * @param {CanvasRenderingContext2D} ctx
      * @param {{ x: number, y: number }} joint
      * @param {boolean} isElbow
+     * @param {boolean} [isSubmerged=false]
      */
-    _drawPantographPivot(ctx, joint, isElbow) {
-        const isActive = joint.active !== false;
+    _drawPantographPivot(ctx, joint, isElbow, isSubmerged = false) {
+        const isActive = joint.active !== false && !isSubmerged;
         const radius = isElbow ? 10 : 7.5;
         ctx.save();
         ctx.translate(joint.x, joint.y);
 
         // Active elbows and 5-node spine control nodes emit a warm highlight ring
-        if (isActive && isElbow) {
+        if (isSubmerged) {
+            ctx.strokeStyle = 'rgba(122, 219, 240, 0.8)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, radius + 4.2, 0, Math.PI * 2);
+            ctx.stroke();
+        } else if (isActive && isElbow) {
             ctx.strokeStyle = 'rgba(248, 223, 156, 0.45)';
             ctx.lineWidth = 1.6;
             ctx.beginPath();
@@ -2842,16 +2860,23 @@ export class Renderer {
     }
 
     /**
-     * Renders an articulated relay hub on the 3-node and 4-node pantographs.
+     * Renders an articulated relay hub on the 3-node and higher pantographs.
      * @param {CanvasRenderingContext2D} ctx
      * @param {{ x: number, y: number, active?: boolean }} joint
+     * @param {boolean} [isSubmerged=false]
      */
-    _drawPantographRelay(ctx, joint) {
-        const isActive = joint.active !== false;
+    _drawPantographRelay(ctx, joint, isSubmerged = false) {
+        const isActive = joint.active !== false && !isSubmerged;
         ctx.save();
         ctx.translate(joint.x, joint.y);
 
-        if (isActive) {
+        if (isSubmerged) {
+            ctx.strokeStyle = 'rgba(122, 219, 240, 0.85)';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 17, 0, Math.PI * 2);
+            ctx.stroke();
+        } else if (isActive) {
             ctx.strokeStyle = 'rgba(123, 224, 160, 0.55)';
             ctx.lineWidth = 1.8;
             ctx.beginPath();

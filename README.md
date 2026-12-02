@@ -96,16 +96,14 @@
 
 - **Level 5 (`LEVEL_5_CONFIG`)**: *The Grand Horology* (`Master`), unlocked strictly upon completing Level 4 Finale (`level-4-ch-4`) while preserving all Levels 1–4 progress.
 - **6-Node Master Pantograph (`src/pantograph.js`)**: Five-stage alternating Scheiner compound linkage (`nodeCount: 6`, `armLengthA/B = 600` at `2.50x` scale) with four illuminated central relay hubs, five spine control pivots, fixed arm lengths, collinearity invariants, and mouse/keyboard controls.
-- **Grand Horology Cathedral Theme (`src/renderer.js`)**: Monumental counter-rotating antique bronze/brass/gold cathedral gears, oscillating balance wheel, sweeping chronometer hands, and engraved sixty-tick chapter bezel (extreme survival hazards reserved for Phase 18).
+- **Grand Horology Cathedral Theme (`src/renderer.js`)**: Monumental counter-rotating antique bronze/brass/gold cathedral gears, oscillating balance wheel, sweeping chronometer hands, and engraved sixty-tick chapter bezel.
 - **Three Playable Level 5 Challenges (`src/blueprint.js`, `src/menu.js`)**: *Master Gear Foundation*, *The Mechanical Universe*, and *Grand Horology Seal* integrated with precision tracing, scoring, star ratings, pause/retry, Level Select, and `localStorage` persistence.
-
-- **Six-Node Cathedral Calibration (`level-5-ch-1..3`)**: *Master Gear Foundation*, *The Mechanical Universe*, and *Grand Horology Seal* inside *The Grand Horology* cathedral clockwork backdrop.
 
 ## Phase 18 — Level 5: Extreme Survival
 
-- **Extreme Variable Water Cycle (`src/hazards.js`, `src/config.js`)**: Modulated surge tide envelopes (`Rapid Surge`, `Cathedral Deluge`, `Cross-Tide Swell`, `Abyssal Crest`) with guaranteed pre-surge warning phases, lower-node dynamic submersion detection, and turbulent wave/foam visuals.
-- **Multi-Pattern Mainspring Coils & Combined Obstacles (`src/hazards.js`)**: Four distinct coil patterns (`linear`, `arc`, `figure_eight`, `orbital`) plus combined `gear_barrier`, `sliding_block`, `moving_platform`, `pendulum_hammer`, and `clockwork_arm` obstacles compatible with all 6 pantograph stages.
-- **Dynamic Escalation & Survival Scoring (`src/progress.js`, `src/game.js`)**: Smooth hazard escalation tiers (`Tier I`–`Tier IV`), survival countdown timer, collision shockwave rings, warning lamps & sound alerts, and survival bonus scoring alongside 1★/2★/3★ ratings.
+- **Extreme Variable Tide System (`src/hazards.js`, `src/config.js`, `src/renderer.js`)**: Faster, multi-surge deterministic flood cycles (`level5WaterWaves`) with pre-rise `SURGE PEAK` watermark warnings, warning lamp beacons, Web Audio surge chimes, dynamic submergence & lockout of lower control levers and low pantograph control nodes (`submergedNodeIds`), dual wave crests, and rising bubble FX.
+- **Master Mainspring Patterns & Combined Obstacles (`src/hazards.js`, `src/renderer.js`)**: Up to five fast slipping mainspring coils with distinct `linear`, `arc`, `orbital`, `figure_eight`, and `zigzag` tracks coordinated with rotating gear barriers, sliding brass blocks, dual pendulum hammers, rotating clockwork arms, and new `moving_platform` shutter lifts colliding against all 6 nodes and linkage arms.
+- **Dynamic Escalation & Survival Scoring (`src/hazards.js`, `src/progress.js`, `src/game.js`)**: Smooth hazard acceleration across Survival Tiers I–IV, Level 5 survival countdown timer & HUD telemetry (`#hazard-survival-pill`), impact shockwave rings, survival-time bonus (`Survival Bonus`) alongside precision scoring and 1★/2★ (≥90%)/3★ (≥97% in Par Time) ratings, while keeping Levels 1–4 untouched (Grand Horology Finale reserved for Phase 19).
 
 ## Project Structure
 

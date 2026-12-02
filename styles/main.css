@@ -1226,6 +1226,10 @@ body {
     align-items: center;
 }
 
+.breakdown-row[hidden] {
+    display: none;
+}
+
 .breakdown-row span:last-child {
     color: var(--text-ivory);
     font-weight: 600;
