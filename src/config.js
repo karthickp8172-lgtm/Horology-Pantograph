@@ -29,6 +29,7 @@ export const LEVEL_1_CONFIG = Object.freeze({
     shortName: 'The First Tick',
     difficulty: 'Easy',
     requiredAccuracy: 80,
+    totalChallenges: 5,
     starThresholds: Object.freeze({
         oneStar: 80,
         twoStars: 88,

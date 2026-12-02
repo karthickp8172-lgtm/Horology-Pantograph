@@ -1,5 +1,8 @@
+import { BLUEPRINT_LIBRARY, buildBlueprintPreviewPath } from './blueprint.js';
+
 export const MenuScreen = Object.freeze({
     MAIN: 'MAIN',
+    CHALLENGES: 'CHALLENGES',
     LEVEL_SELECT: 'LEVEL_SELECT',
     HOW_TO_PLAY: 'HOW_TO_PLAY',
     SETTINGS: 'SETTINGS',
@@ -67,6 +70,10 @@ export class MenuController {
         this._fullscreenStatus = this.menuLayer.querySelector('#setting-fullscreen-status');
         this._fullscreenNote = this.menuLayer.querySelector('#setting-fullscreen-note');
         this._level1ProgressSummary = this.menuLayer.querySelector('#level-1-progress-summary');
+        this._challengeCardsList = this.menuLayer.querySelector('#challenge-cards-list');
+        this._summaryCompleted = this.menuLayer.querySelector('#summary-completed');
+        this._summaryStars = this.menuLayer.querySelector('#summary-stars');
+        this._summaryScore = this.menuLayer.querySelector('#summary-score');
     }
 
     _bindEvents() {
@@ -94,7 +101,18 @@ export class MenuController {
                 this.onInteractionSound();
 
                 if (action === 'play') {
-                    this.onPlay();
+                    this.onPlay(0);
+                } else if (action === 'play-challenge') {
+                    const idx = Number(actionEl.dataset.challengeIndex ?? 0);
+                    if (Number.isInteger(idx) && idx >= 0 && idx < BLUEPRINT_LIBRARY.length) {
+                        const bp = BLUEPRINT_LIBRARY[idx];
+                        const unlocked = this.progress
+                            ? this.progress.getChallengeProgress(bp.id).unlocked
+                            : idx === 0;
+                        if (unlocked) {
+                            this.onPlay(idx);
+                        }
+                    }
                 } else if (action === 'navigate') {
                     const dest = actionEl.dataset.menuTarget;
                     if (dest && VALID_SCREENS.has(dest)) {
@@ -194,7 +212,114 @@ export class MenuController {
             this.syncSettingsUI(this.settings.get());
         } else if (screenName === MenuScreen.LEVEL_SELECT) {
             this.syncProgressUI();
+        } else if (screenName === MenuScreen.CHALLENGES) {
+            this.syncChallengesUI();
         }
+    }
+
+    /**
+     * Renders the five Level 1 challenge cards with SVG blueprint previews,
+     * difficulty pills, best accuracy/score, stars, and unlock status.
+     */
+    syncChallengesUI() {
+        if (!this._challengeCardsList || !this.progress) {
+            return;
+        }
+
+        const summary = this.progress.getLevelSummary();
+        if (this._summaryCompleted) {
+            this._summaryCompleted.textContent = `${summary.completedCount}/${summary.totalChallenges}`;
+        }
+        if (this._summaryStars) {
+            this._summaryStars.textContent = `${summary.totalStars}/${summary.maxStars}`;
+        }
+        if (this._summaryScore) {
+            this._summaryScore.textContent = String(summary.totalScore);
+        }
+
+        const fragment = document.createDocumentFragment();
+        const svgNs = 'http://www.w3.org/2000/svg';
+
+        BLUEPRINT_LIBRARY.forEach((bp, idx) => {
+            const rec = this.progress.getChallengeProgress(bp.id);
+
+            const card = document.createElement('article');
+            card.className = 'challenge-card';
+            if (rec.completed) card.classList.add('is-completed');
+            if (!rec.unlocked) card.classList.add('is-locked');
+            card.dataset.challengeId = bp.id;
+
+            // Blueprint SVG Preview
+            const previewWrap = document.createElement('div');
+            previewWrap.className = 'challenge-preview';
+            const svg = document.createElementNS(svgNs, 'svg');
+            svg.setAttribute('viewBox', '0 0 52 52');
+            svg.setAttribute('aria-hidden', 'true');
+            const path = document.createElementNS(svgNs, 'path');
+            path.setAttribute('d', buildBlueprintPreviewPath(bp, 52));
+            svg.appendChild(path);
+            previewWrap.appendChild(svg);
+
+            // Title, Difficulty, Stats
+            const meta = document.createElement('div');
+            meta.className = 'challenge-meta';
+
+            const header = document.createElement('div');
+            header.className = 'challenge-header';
+            const title = document.createElement('h3');
+            title.className = 'challenge-title';
+            title.textContent = `${bp.challengeNumber}. ${bp.title}`;
+            const diff = document.createElement('span');
+            diff.className = 'diff-pill';
+            diff.dataset.diff = bp.difficulty;
+            diff.textContent = bp.difficulty;
+            header.append(title, diff);
+
+            const stats = document.createElement('div');
+            stats.className = 'challenge-stats-line';
+            const starsStr = '★'.repeat(rec.bestStars) + '☆'.repeat(3 - rec.bestStars);
+            const starsSpan = document.createElement('span');
+            starsSpan.className = 'challenge-stars';
+            starsSpan.textContent = starsStr;
+
+            const accSpan = document.createElement('span');
+            accSpan.textContent = rec.completed
+                ? `Best: ${rec.bestAccuracy}%`
+                : `Target: ≥${bp.requiredAccuracy}%`;
+
+            const scoreSpan = document.createElement('span');
+            scoreSpan.textContent = `Score: ${rec.bestScore}`;
+
+            stats.append(starsSpan, accSpan, scoreSpan);
+            meta.append(header, stats);
+
+            // Action & Status
+            const actionWrap = document.createElement('div');
+            actionWrap.className = 'challenge-action';
+
+            const statusTag = document.createElement('span');
+            statusTag.className = 'challenge-status-tag';
+            statusTag.textContent = rec.completed
+                ? 'Completed'
+                : rec.unlocked
+                    ? 'Unlocked'
+                    : 'Locked';
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = rec.unlocked ? 'primary-btn level-launch-btn' : 'secondary-btn level-launch-btn';
+            btn.id = `btn-challenge-${bp.challengeNumber}`;
+            btn.dataset.menuAction = 'play-challenge';
+            btn.dataset.challengeIndex = String(idx);
+            btn.disabled = !rec.unlocked;
+            btn.textContent = rec.completed ? 'Replay' : rec.unlocked ? 'Play' : 'Locked';
+
+            actionWrap.append(statusTag, btn);
+            card.append(previewWrap, meta, actionWrap);
+            fragment.appendChild(card);
+        });
+
+        this._challengeCardsList.replaceChildren(fragment);
     }
 
     /**
@@ -204,14 +329,13 @@ export class MenuController {
         if (!this._level1ProgressSummary || !this.progress) {
             return;
         }
-        const record = this.progress.getLevelProgress();
-        if (record.completed) {
-            const gears = '★'.repeat(record.bestStars) + '☆'.repeat(3 - record.bestStars);
+        const summary = this.progress.getLevelSummary();
+        if (summary.completedCount > 0) {
             this._level1ProgressSummary.textContent =
-                `Completed · Best Accuracy: ${record.bestAccuracy}% · Gears: ${gears}`;
+                `Completed: ${summary.completedCount}/${summary.totalChallenges} · Stars: ${summary.totalStars}/${summary.maxStars} · Total Score: ${summary.totalScore}`;
         } else {
             this._level1ProgressSummary.textContent =
-                'Trace the escapement crest in the pocketwatch gear chamber.';
+                'Trace five progressive blueprints in the pocketwatch gear chamber.';
         }
     }
 

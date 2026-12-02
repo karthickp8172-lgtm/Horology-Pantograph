@@ -36,6 +36,12 @@
 - **Level Flow & States**: Adds `LEVEL_INTRO` pre-play instructions, live objective banner, `PAUSED`, `LEVEL_COMPLETE` (displaying final accuracy, 1–3 mechanical gear stars, `Replay Level`, `Continue`, and `Return to Menu`), and `GAME_OVER` retry state.
 - **Progress Persistence (`src/progress.js`)**: Saves Level 1 completion, best accuracy, best gear stars, and best time in `localStorage` without overwriting prior records on restart.
 
+## Phase 06 — Level 1: Blueprint Challenges
+
+- **Five Sequential Blueprint Challenges (`src/blueprint.js`)**: *The Simple Gear*, *The Clock Hand*, *The Brass Key*, *The Twin Cog*, and *The First Mechanism*, scaling progressively in geometry, path length, reference sample count, tolerance, and required accuracy (`80%`–`88%`).
+- **Challenge Selection & Progress Screen (`src/menu.js`)**: Five antique-brass challenge cards displaying dynamic SVG blueprint previews, difficulty badges, completion status, best accuracy, best score, and earned gear stars (`0/15` total).
+- **Scoring Breakdown & Sequential Unlocks (`src/progress.js`)**: Deterministic formula combining Accuracy Base, Time Bonus, and Precision Bonus alongside 3-star ratings, unlocking each next challenge upon completion and persisting all records in `localStorage`.
+
 ## Project Structure
 
 ```text

@@ -1,135 +1,213 @@
 import { BLUEPRINT_CONFIG, PANTOGRAPH_CONFIG } from './config.js';
 
 /**
- * Reusable blueprint pattern library prepared for five future playable levels.
- * Coordinates are defined in normalized miniature unit space [-1, 1] around
- * the miniature blueprint center, supporting lines, polylines, polygons,
- * circles/arcs, and multi-path horological patterns.
+ * Generates a normalized 2D gear silhouette polygon centered at (cx, cy).
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} outerR
+ * @param {number} innerR
+ * @param {number} teeth
+ * @returns {Array<{ x: number, y: number }>}
+ */
+function buildGearPolygon(cx, cy, outerR, innerR, teeth) {
+    const pts = [];
+    const step = (Math.PI * 2) / teeth;
+    for (let i = 0; i < teeth; i++) {
+        const base = i * step;
+        const a0 = base;
+        const a1 = base + step * 0.22;
+        const a2 = base + step * 0.48;
+        const a3 = base + step * 0.7;
+        pts.push({ x: cx + Math.cos(a0) * innerR, y: cy + Math.sin(a0) * innerR });
+        pts.push({ x: cx + Math.cos(a1) * outerR, y: cy + Math.sin(a1) * outerR });
+        pts.push({ x: cx + Math.cos(a2) * outerR, y: cy + Math.sin(a2) * outerR });
+        pts.push({ x: cx + Math.cos(a3) * innerR, y: cy + Math.sin(a3) * innerR });
+    }
+    return pts;
+}
+
+/**
+ * Five progressive Level 1 blueprint challenges increasing in geometric
+ * complexity, path length, sample count, and required precision.
  */
 export const BLUEPRINT_LIBRARY = Object.freeze([
     {
-        id: 'level-1-the-first-tick',
-        name: 'Level 1 — The First Tick',
+        id: 'level-1-ch-1',
+        challengeNumber: 1,
+        title: 'The Simple Gear',
+        name: 'Level 1 · Ch. 1 — The Simple Gear',
+        difficulty: 'Easy',
+        description: 'Basic circular and straight-line tracing.',
         recommendedScale: 2.0,
         requiredAccuracy: 80,
-        shapes: [
-            {
-                type: 'polygon',
-                points: [
-                    { x: 0, y: -0.92 },
-                    { x: 0.92, y: 0 },
-                    { x: 0, y: 0.92 },
-                    { x: -0.92, y: 0 },
-                ],
-            },
-            {
-                type: 'line',
-                from: { x: -0.58, y: 0 },
-                to: { x: 0.58, y: 0 },
-            },
-            {
-                type: 'line',
-                from: { x: 0, y: -0.58 },
-                to: { x: 0, y: 0.58 },
-            },
-        ],
-    },
-    {
-        id: 'blueprint-chronometer-ring',
-        name: 'Pattern II — Chronometer Dial',
-        recommendedScale: 2.0,
-        requiredAccuracy: 75,
+        toleranceRadius: 20,
+        parTimeSeconds: 35,
         shapes: [
             {
                 type: 'circle',
                 cx: 0,
                 cy: 0,
-                r: 0.86,
-                segments: 36,
+                r: 0.78,
+                segments: 28,
             },
             {
-                type: 'polyline',
-                closed: false,
-                points: [
-                    { x: 0, y: -0.55 },
-                    { x: 0, y: 0 },
-                    { x: 0.48, y: 0.28 },
-                ],
+                type: 'line',
+                from: { x: -0.78, y: 0 },
+                to: { x: 0.78, y: 0 },
+            },
+            {
+                type: 'line',
+                from: { x: 0, y: -0.78 },
+                to: { x: 0, y: 0.78 },
             },
         ],
     },
     {
-        id: 'blueprint-mainspring-spiral',
-        name: 'Pattern III — Mainspring Coil',
+        id: 'level-1-ch-2',
+        challengeNumber: 2,
+        title: 'The Clock Hand',
+        name: 'Level 1 · Ch. 2 — The Clock Hand',
+        difficulty: 'Easy-Med',
+        description: 'Angled lines and precise endpoints.',
         recommendedScale: 2.0,
-        requiredAccuracy: 78,
+        requiredAccuracy: 82,
+        toleranceRadius: 19,
+        parTimeSeconds: 40,
         shapes: [
-            {
-                type: 'polyline',
-                closed: false,
-                points: [
-                    { x: -0.82, y: -0.78 },
-                    { x: 0.82, y: -0.78 },
-                    { x: 0.82, y: 0.78 },
-                    { x: -0.62, y: 0.78 },
-                    { x: -0.62, y: -0.44 },
-                    { x: 0.44, y: -0.44 },
-                    { x: 0.44, y: 0.36 },
-                    { x: -0.22, y: 0.36 },
-                ],
-            },
-        ],
-    },
-    {
-        id: 'blueprint-tourbillon-star',
-        name: 'Pattern IV — Tourbillon Cage',
-        recommendedScale: 2.0,
-        requiredAccuracy: 78,
-        shapes: [
-            {
-                type: 'polygon',
-                points: [
-                    { x: 0, y: -0.95 },
-                    { x: 0.82, y: 0.52 },
-                    { x: -0.82, y: 0.52 },
-                ],
-            },
-            {
-                type: 'polygon',
-                points: [
-                    { x: 0, y: 0.95 },
-                    { x: -0.82, y: -0.52 },
-                    { x: 0.82, y: -0.52 },
-                ],
-            },
-        ],
-    },
-    {
-        id: 'blueprint-regulators-bridge',
-        name: 'Pattern V — Regulator Bridge',
-        recommendedScale: 2.0,
-        requiredAccuracy: 80,
-        shapes: [
-            {
-                type: 'arc',
-                cx: 0,
-                cy: 0.12,
-                r: 0.85,
-                startAngle: Math.PI * 1.1,
-                endAngle: Math.PI * 1.9,
-                segments: 24,
-            },
             {
                 type: 'polyline',
                 closed: true,
                 points: [
-                    { x: -0.85, y: 0.12 },
-                    { x: -0.45, y: 0.72 },
-                    { x: 0.45, y: 0.72 },
-                    { x: 0.85, y: 0.12 },
-                    { x: 0.38, y: -0.22 },
-                    { x: -0.38, y: -0.22 },
+                    { x: 0, y: 0.34 },
+                    { x: -0.2, y: 0.04 },
+                    { x: -0.08, y: -0.56 },
+                    { x: 0, y: -0.92 },
+                    { x: 0.08, y: -0.56 },
+                    { x: 0.2, y: 0.04 },
                 ],
+            },
+            {
+                type: 'line',
+                from: { x: 0, y: 0 },
+                to: { x: 0.72, y: -0.44 },
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0.56,
+                r: 0.22,
+                segments: 18,
+            },
+        ],
+    },
+    {
+        id: 'level-1-ch-3',
+        challengeNumber: 3,
+        title: 'The Brass Key',
+        name: 'Level 1 · Ch. 3 — The Brass Key',
+        difficulty: 'Medium',
+        description: 'Connected geometric paths and stepped teeth.',
+        recommendedScale: 2.0,
+        requiredAccuracy: 84,
+        toleranceRadius: 18,
+        parTimeSeconds: 45,
+        shapes: [
+            {
+                type: 'circle',
+                cx: -0.52,
+                cy: -0.06,
+                r: 0.34,
+                segments: 24,
+            },
+            {
+                type: 'polyline',
+                closed: false,
+                points: [
+                    { x: -0.18, y: -0.06 },
+                    { x: 0.86, y: -0.06 },
+                    { x: 0.86, y: 0.36 },
+                    { x: 0.62, y: 0.36 },
+                    { x: 0.62, y: 0.14 },
+                    { x: 0.38, y: 0.14 },
+                    { x: 0.38, y: 0.36 },
+                    { x: 0.14, y: 0.36 },
+                    { x: 0.14, y: -0.06 },
+                ],
+            },
+        ],
+    },
+    {
+        id: 'level-1-ch-4',
+        challengeNumber: 4,
+        title: 'The Twin Cog',
+        name: 'Level 1 · Ch. 4 — The Twin Cog',
+        difficulty: 'Hard',
+        description: 'Two connected gear-like shapes.',
+        recommendedScale: 2.0,
+        requiredAccuracy: 86,
+        toleranceRadius: 17,
+        parTimeSeconds: 55,
+        shapes: [
+            {
+                type: 'polygon',
+                points: buildGearPolygon(-0.44, -0.22, 0.44, 0.32, 6),
+            },
+            {
+                type: 'polygon',
+                points: buildGearPolygon(0.44, 0.22, 0.44, 0.32, 6),
+            },
+            {
+                type: 'line',
+                from: { x: -0.44, y: -0.22 },
+                to: { x: 0.44, y: 0.22 },
+            },
+        ],
+    },
+    {
+        id: 'level-1-ch-5',
+        challengeNumber: 5,
+        title: 'The First Mechanism',
+        name: 'Level 1 · Ch. 5 — The First Mechanism',
+        difficulty: 'Master',
+        description: 'Complex combined horology blueprint.',
+        recommendedScale: 2.0,
+        requiredAccuracy: 88,
+        toleranceRadius: 16,
+        parTimeSeconds: 65,
+        shapes: [
+            {
+                type: 'arc',
+                cx: 0,
+                cy: 0.04,
+                r: 0.88,
+                startAngle: Math.PI * 0.82,
+                endAngle: Math.PI * 2.18,
+                segments: 28,
+            },
+            {
+                type: 'polygon',
+                points: [
+                    { x: 0, y: -0.62 },
+                    { x: 0.56, y: 0.02 },
+                    { x: 0, y: 0.66 },
+                    { x: -0.56, y: 0.02 },
+                ],
+            },
+            {
+                type: 'polyline',
+                closed: false,
+                points: [
+                    { x: -0.74, y: 0.54 },
+                    { x: 0, y: 0.02 },
+                    { x: 0.74, y: 0.54 },
+                ],
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0.02,
+                r: 0.22,
+                segments: 18,
             },
         ],
     },
@@ -142,7 +220,7 @@ export const BLUEPRINT_LIBRARY = Object.freeze([
  * @param {number} radius
  * @returns {{ points: Array<{ x: number, y: number }>, closed: boolean }}
  */
-function materializeShape(shape, center, radius) {
+export function materializeShape(shape, center, radius) {
     const toPoint = (nx, ny) => ({
         x: center.x + nx * radius,
         y: center.y + ny * radius,
@@ -208,6 +286,30 @@ function materializeShape(shape, center, radius) {
     }
 
     return { points: [], closed: false };
+}
+
+/**
+ * Builds an SVG path string for a miniature blueprint preview card.
+ * @param {typeof BLUEPRINT_LIBRARY[number]} template
+ * @param {number} [size=52]
+ * @returns {string}
+ */
+export function buildBlueprintPreviewPath(template, size = 52) {
+    const center = { x: size * 0.5, y: size * 0.5 };
+    const radius = size * 0.38;
+    const parts = [];
+
+    for (const shape of template.shapes) {
+        const { points } = materializeShape(shape, center, radius);
+        if (points.length < 2) {
+            continue;
+        }
+        parts.push(`M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`);
+        for (let i = 1; i < points.length; i++) {
+            parts.push(`L${points[i].x.toFixed(1)},${points[i].y.toFixed(1)}`);
+        }
+    }
+    return parts.join(' ');
 }
 
 /**
@@ -302,11 +404,20 @@ export function createBlueprintInstance(idOrIndex = 0, placement = {}) {
         }
     }
 
+    const toleranceRadius = template.toleranceRadius ?? BLUEPRINT_CONFIG.toleranceRadiusPx;
+
     return {
         id: template.id,
+        challengeNumber: template.challengeNumber ?? 1,
+        title: template.title ?? template.name,
         name: template.name,
+        difficulty: template.difficulty ?? 'Easy',
+        description: template.description ?? '',
         recommendedScale: targetScale,
         requiredAccuracy: template.requiredAccuracy,
+        toleranceRadius,
+        maxToleranceRadius: toleranceRadius + 14,
+        parTimeSeconds: template.parTimeSeconds ?? 45,
         miniCenter,
         miniRadius,
         targetCenter,

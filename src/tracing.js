@@ -244,8 +244,8 @@ export class TracingEngine {
      */
     _appendPointToStroke(point) {
         const dist = distanceToSegments(point, this.blueprint.targetSegments);
-        const tol = BLUEPRINT_CONFIG.toleranceRadiusPx;
-        const maxTol = BLUEPRINT_CONFIG.maxToleranceRadiusPx;
+        const tol = this.blueprint.toleranceRadius ?? BLUEPRINT_CONFIG.toleranceRadiusPx;
+        const maxTol = this.blueprint.maxToleranceRadius ?? BLUEPRINT_CONFIG.maxToleranceRadiusPx;
 
         let precision = 0;
         let status = 'offtrack';
@@ -281,7 +281,7 @@ export class TracingEngine {
      * @param {{ x: number, y: number }} curr
      */
     _updateTargetCoverage(prev, curr) {
-        const tol = BLUEPRINT_CONFIG.toleranceRadiusPx;
+        const tol = this.blueprint.toleranceRadius ?? BLUEPRINT_CONFIG.toleranceRadiusPx;
         const a = prev ?? curr;
         const samples = this.blueprint.targetSamples;
 
@@ -326,7 +326,7 @@ export class TracingEngine {
     }
 
     _recomputeAllCoverageFromStrokes() {
-        const tol = BLUEPRINT_CONFIG.toleranceRadiusPx;
+        const tol = this.blueprint.toleranceRadius ?? BLUEPRINT_CONFIG.toleranceRadiusPx;
         const samples = this.blueprint.targetSamples;
         this.coveredSamples = 0;
 

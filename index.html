@@ -15,8 +15,8 @@
             <!-- Gameplay HUD (shown during active gameplay / pause / end states) -->
             <header class="hud is-hidden" id="hud" aria-label="Game Heads-Up Display">
                 <div class="hud-group hud-level">
-                    <span class="hud-label">Level 1 · Easy</span>
-                    <span class="hud-value" id="hud-level-name">Level 1 — The First Tick</span>
+                    <span class="hud-label" id="hud-level-label">Level 1 · Ch.1 (Easy)</span>
+                    <span class="hud-value" id="hud-level-name">Level 1 · Ch. 1 — The Simple Gear</span>
                 </div>
 
                 <div class="hud-metrics">
@@ -88,7 +88,7 @@
                         <p class="menu-subtitle">THE ART OF MECHANICAL PRECISION</p>
 
                         <nav class="menu-nav" aria-label="Primary Navigation">
-                            <button type="button" class="menu-btn menu-btn-primary" id="menu-btn-play" data-menu-action="play">
+                            <button type="button" class="menu-btn menu-btn-primary" id="menu-btn-play" data-menu-action="navigate" data-menu-target="CHALLENGES">
                                 <span class="menu-btn-ornament" aria-hidden="true">&#9670;</span>
                                 <span>PLAY</span>
                             </button>
@@ -107,6 +107,23 @@
                         </nav>
                     </div>
 
+                    <!-- Level 1 Challenge Selection & Progress Screen -->
+                    <div class="menu-screen" data-menu-screen="CHALLENGES" hidden>
+                        <p class="subscreen-eyebrow">Level 1 · The First Tick</p>
+                        <h2 class="subscreen-title">BLUEPRINT CHALLENGES</h2>
+                        <div class="challenges-summary" id="challenges-summary-bar">
+                            <span>Completed: <strong id="summary-completed">0/5</strong></span>
+                            <span>Stars: <strong id="summary-stars">0/15</strong></span>
+                            <span>Total Score: <strong id="summary-score">0</strong></span>
+                        </div>
+                        <div class="challenge-list" id="challenge-cards-list"></div>
+                        <div class="subscreen-footer">
+                            <button type="button" class="secondary-btn" id="btn-back-challenges" data-menu-action="navigate" data-menu-target="MAIN">
+                                Return to Main Menu
+                            </button>
+                        </div>
+                    </div>
+
                     <!-- Level Select Screen -->
                     <div class="menu-screen" data-menu-screen="LEVEL_SELECT" hidden>
                         <p class="subscreen-eyebrow">Chronometer Chambers</p>
@@ -114,11 +131,11 @@
                         <div class="level-list">
                             <article class="level-card level-card-ready">
                                 <div class="level-card-info">
-                                    <h3>Level 1 — The First Tick <span class="level-diff">Easy</span></h3>
-                                    <p id="level-1-progress-summary">Trace the escapement crest in the pocketwatch gear chamber.</p>
+                                    <h3>Level 1 — The First Tick <span class="level-diff">5 Challenges</span></h3>
+                                    <p id="level-1-progress-summary">Trace five progressive blueprints in the pocketwatch gear chamber.</p>
                                 </div>
-                                <button type="button" class="primary-btn level-launch-btn" id="level-select-play-1" data-menu-action="play">
-                                    Play
+                                <button type="button" class="primary-btn level-launch-btn" id="level-select-play-1" data-menu-action="navigate" data-menu-target="CHALLENGES">
+                                    Open
                                 </button>
                             </article>
                             <article class="level-card level-card-locked" aria-disabled="true">
@@ -258,6 +275,10 @@
                             <span class="stat-value hud-mono" id="stat-accuracy">0%</span>
                         </div>
                         <div class="stat-pill">
+                            <span class="stat-label">Score</span>
+                            <span class="stat-value hud-mono" id="stat-score">0</span>
+                        </div>
+                        <div class="stat-pill">
                             <span class="stat-label">Best</span>
                             <span class="stat-value hud-mono" id="stat-best-accuracy">0%</span>
                         </div>
@@ -267,9 +288,28 @@
                         </div>
                     </div>
 
+                    <!-- Score Formula Breakdown (LEVEL_COMPLETE) -->
+                    <div class="score-breakdown" id="overlay-score-breakdown" hidden>
+                        <div class="breakdown-row">
+                            <span>Accuracy Base</span>
+                            <span class="hud-mono" id="bd-accuracy">+0</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span>Time Bonus</span>
+                            <span class="hud-mono" id="bd-time">+0</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span>Precision Bonus</span>
+                            <span class="hud-mono" id="bd-precision">+0</span>
+                        </div>
+                    </div>
+
+                    <p class="unlock-banner" id="overlay-unlock-banner" hidden></p>
+
                     <div class="overlay-actions" id="overlay-actions">
                         <button type="button" class="primary-btn" id="btn-primary-action">Resume</button>
-                        <button type="button" class="secondary-btn" id="btn-replay-action" hidden>Replay Level</button>
+                        <button type="button" class="secondary-btn" id="btn-replay-action" hidden>Replay</button>
+                        <button type="button" class="secondary-btn" id="btn-challenges-action" hidden>Challenges</button>
                         <button type="button" class="secondary-btn" id="btn-secondary-action" hidden>Return to Menu</button>
                     </div>
                     <p class="overlay-hints" id="overlay-hints">
