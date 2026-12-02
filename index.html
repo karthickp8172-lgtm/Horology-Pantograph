@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="description" content="Horology Pantograph — A 2D mechanical physics puzzle set inside an antique pocketwatch.">
+    <title>Horology Pantograph</title>
+    <link rel="stylesheet" href="styles/main.css">
+</head>
+<body>
+    <main class="game-shell">
+        <section class="game-stage" id="game-stage" aria-label="Horology Pantograph Viewport">
+            <canvas id="game-canvas" aria-label="Pocketwatch interior canvas"></canvas>
+
+            <!-- HUD Foundation -->
+            <header class="hud" id="hud" aria-label="Game Heads-Up Display">
+                <div class="hud-group hud-level">
+                    <span class="hud-label">Caliber</span>
+                    <span class="hud-value" id="hud-level-name">Caliber I — Escapement Chamber</span>
+                </div>
+
+                <div class="hud-metrics">
+                    <div class="hud-group">
+                        <span class="hud-label">Time</span>
+                        <span class="hud-value hud-mono" id="hud-timer">00:00.0</span>
+                    </div>
+
+                    <div class="hud-group">
+                        <span class="hud-label">Score</span>
+                        <span class="hud-value hud-mono" id="hud-score">0000</span>
+                    </div>
+
+                    <div class="hud-group hud-progress">
+                        <div class="hud-progress-header">
+                            <span class="hud-label">Progress</span>
+                            <span class="hud-value hud-mono" id="hud-progress-label">0%</span>
+                        </div>
+                        <div class="hud-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hud-progress-bar">
+                            <div class="hud-progress-fill" id="hud-progress-fill"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="hud-actions">
+                    <button type="button" class="hud-btn" id="btn-mute" title="Toggle Mute (M)" aria-pressed="false">
+                        <span id="mute-label">Sound: On</span>
+                    </button>
+                    <button type="button" class="hud-btn" id="btn-restart" title="Restart (R)">
+                        Restart
+                    </button>
+                    <button type="button" class="hud-btn" id="btn-pause" title="Pause (Esc)">
+                        Pause
+                    </button>
+                </div>
+            </header>
+
+            <!-- State Overlay Foundation -->
+            <div class="state-overlay" id="state-overlay" role="dialog" aria-modal="false" aria-labelledby="overlay-title">
+                <div class="overlay-card">
+                    <p class="overlay-eyebrow" id="overlay-eyebrow">Chronometer Movement</p>
+                    <h1 class="overlay-title" id="overlay-title">Horology Pantograph</h1>
+                    <p class="overlay-subtitle" id="overlay-subtitle">Initializing escapement &amp; brass assembly...</p>
+                    <div class="overlay-actions" id="overlay-actions">
+                        <button type="button" class="primary-btn" id="btn-primary-action">Enter Workshop</button>
+                        <button type="button" class="secondary-btn" id="btn-secondary-action" hidden>Return to Menu</button>
+                    </div>
+                    <p class="overlay-hints" id="overlay-hints">
+                        <span><kbd>Arrows</kbd> Inspect</span>
+                        <span><kbd>Esc</kbd> Pause</span>
+                        <span><kbd>R</kbd> Restart</span>
+                        <span><kbd>M</kbd> Mute</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Subtle bottom telemetry bar for input readiness verification -->
+            <footer class="stage-footer" aria-hidden="true">
+                <span id="status-state-badge">STATE: LOADING</span>
+                <span id="status-pointer-readout">Pointer: —</span>
+            </footer>
+        </section>
+    </main>
+
+    <script type="module" src="src/main.js"></script>
+</body>
+</html>

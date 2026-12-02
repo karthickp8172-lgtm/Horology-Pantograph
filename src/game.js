@@ -1,0 +1,463 @@
+import { GAME_CONFIG, INPUT_KEYS } from './config.js';
+import { InputManager } from './input.js';
+import { Renderer } from './renderer.js';
+import { GameState, StateManager } from './state.js';
+
+/**
+ * Coordinates the main animation loop, state transitions, input actions,
+ * viewport resizing, tab visibility safety, and HUD updates.
+ */
+export class Game {
+    /**
+     * @param {{
+     *   canvas: HTMLCanvasElement,
+     *   stageElement?: HTMLElement | null,
+     *   hudElements: {
+     *     levelName: HTMLElement | null,
+     *     timer: HTMLElement | null,
+     *     score: HTMLElement | null,
+     *     progressLabel: HTMLElement | null,
+     *     progressFill: HTMLElement | null,
+     *     progressBar: HTMLElement | null,
+     *     muteBtn: HTMLButtonElement | null,
+     *     muteLabel: HTMLElement | null,
+     *     restartBtn: HTMLButtonElement | null,
+     *     pauseBtn: HTMLButtonElement | null,
+     *     overlay: HTMLElement | null,
+     *     overlayEyebrow: HTMLElement | null,
+     *     overlayTitle: HTMLElement | null,
+     *     overlaySubtitle: HTMLElement | null,
+     *     primaryActionBtn: HTMLButtonElement | null,
+     *     secondaryActionBtn: HTMLButtonElement | null,
+     *     stateBadge: HTMLElement | null,
+     *     pointerReadout: HTMLElement | null,
+     *   }
+     * }} dependencies
+     */
+    constructor({ canvas, stageElement = null, hudElements }) {
+        this.canvas = canvas;
+        this.stageElement = stageElement;
+        this.hud = hudElements;
+
+        this.state = new StateManager(GameState.LOADING);
+        this.input = new InputManager(canvas);
+        this.renderer = new Renderer(canvas);
+
+        this._isRunning = false;
+        this._rafId = null;
+        this._lastTimestamp = null;
+
+        this.session = {
+            levelName: GAME_CONFIG.initialLevelName,
+            elapsedSeconds: 0,
+            score: GAME_CONFIG.initialScore,
+            progressPercent: GAME_CONFIG.initialProgress,
+            muted: false,
+        };
+
+        this.clockTime = 0;
+        this.ambientTime = 0;
+        this.cameraOffset = { x: 0, y: 0 };
+
+        this._resizeObserver = null;
+        this._onFrame = this._frame.bind(this);
+        this._onResize = this._handleResize.bind(this);
+        this._onVisibilityChange = this._handleVisibilityChange.bind(this);
+
+        this._bindUI();
+        this.state.onChange(() => this._syncOverlayAndHud());
+    }
+
+    /**
+     * Starts the game loop safely, preventing duplicate animation loops.
+     */
+    start() {
+        if (this._isRunning) {
+            return;
+        }
+
+        this.input.attach();
+        window.addEventListener('resize', this._onResize);
+        document.addEventListener('visibilitychange', this._onVisibilityChange);
+
+        if (typeof ResizeObserver !== 'undefined' && this.stageElement) {
+            this._resizeObserver = new ResizeObserver(() => this._handleResize());
+            this._resizeObserver.observe(this.stageElement);
+        }
+
+        this._handleResize();
+        this._syncOverlayAndHud();
+
+        this._isRunning = true;
+        this._lastTimestamp = null;
+        this._scheduleNextFrame();
+    }
+
+    /**
+     * Stops the animation loop and removes listeners cleanly.
+     */
+    destroy() {
+        this._isRunning = false;
+        this._cancelPendingFrame();
+        this.input.detach();
+
+        window.removeEventListener('resize', this._onResize);
+        document.removeEventListener('visibilitychange', this._onVisibilityChange);
+
+        if (this._resizeObserver) {
+            this._resizeObserver.disconnect();
+            this._resizeObserver = null;
+        }
+    }
+
+    /**
+     * Resets session counters and enters active PLAYING state.
+     */
+    startOrRestartPlay() {
+        this.session.elapsedSeconds = 0;
+        this.session.score = GAME_CONFIG.initialScore;
+        this.session.progressPercent = GAME_CONFIG.initialProgress;
+        this.cameraOffset.x = 0;
+        this.cameraOffset.y = 0;
+
+        this.state.setState(GameState.PLAYING);
+        this._syncOverlayAndHud();
+    }
+
+    togglePause() {
+        if (this.state.is(GameState.PLAYING)) {
+            this.state.setState(GameState.PAUSED);
+        } else if (this.state.is(GameState.PAUSED)) {
+            this.state.setState(GameState.PLAYING);
+        }
+    }
+
+    toggleMute() {
+        this.session.muted = !this.session.muted;
+        this._syncMuteUI();
+    }
+
+    /**
+     * Schedules a single animation frame while guarding against duplicates.
+     */
+    _scheduleNextFrame() {
+        if (!this._isRunning || this._rafId !== null || document.hidden) {
+            return;
+        }
+        this._rafId = window.requestAnimationFrame(this._onFrame);
+    }
+
+    _cancelPendingFrame() {
+        if (this._rafId !== null) {
+            window.cancelAnimationFrame(this._rafId);
+            this._rafId = null;
+        }
+    }
+
+    /**
+     * Main requestAnimationFrame callback.
+     * @param {number} timestamp
+     */
+    _frame(timestamp) {
+        this._rafId = null;
+        if (!this._isRunning || document.hidden) {
+            return;
+        }
+
+        if (this._lastTimestamp === null) {
+            this._lastTimestamp = timestamp;
+        }
+
+        const rawDelta = (timestamp - this._lastTimestamp) / 1000;
+        this._lastTimestamp = timestamp;
+
+        const dt = Math.min(Math.max(rawDelta, 0), GAME_CONFIG.maxDeltaSeconds);
+
+        this.update(dt);
+        this.render();
+        this.input.endFrame();
+
+        this._scheduleNextFrame();
+    }
+
+    /**
+     * Frame-independent state, timer, and input update step.
+     * @param {number} dt Delta time in seconds.
+     */
+    update(dt) {
+        this.state.update(dt);
+        this.ambientTime += dt;
+
+        // Global shortcut handling
+        if (!this.state.is(GameState.LOADING) && this.input.wasKeyPressed(INPUT_KEYS.MUTE)) {
+            this.toggleMute();
+        }
+
+        if (this.input.wasKeyPressed(INPUT_KEYS.PAUSE)) {
+            if (this.state.isAny(GameState.PLAYING, GameState.PAUSED)) {
+                this.togglePause();
+            }
+        }
+
+        if (
+            this.input.wasKeyPressed(INPUT_KEYS.RESTART) &&
+            this.state.isAny(
+                GameState.PLAYING,
+                GameState.PAUSED,
+                GameState.LEVEL_COMPLETE,
+                GameState.GAME_OVER
+            )
+        ) {
+            this.startOrRestartPlay();
+            return;
+        }
+
+        // State-specific updates
+        if (this.state.is(GameState.LOADING)) {
+            this.clockTime += dt * 0.25;
+            if (this.state.elapsedInState >= GAME_CONFIG.loadingDurationSeconds) {
+                this.state.setState(GameState.MENU);
+            }
+        } else if (this.state.is(GameState.MENU)) {
+            this.clockTime += dt * 0.35;
+            if (this.input.wasKeyPressed('Enter') || this.input.wasKeyPressed('Space')) {
+                this.startOrRestartPlay();
+            }
+        } else if (this.state.is(GameState.PLAYING)) {
+            this.clockTime += dt;
+            this.session.elapsedSeconds += dt;
+            this._updateCameraInspection(dt);
+        } else if (this.state.is(GameState.LEVEL_COMPLETE)) {
+            this.clockTime += dt * 0.2;
+        }
+
+        this._updateLiveTelemetry();
+    }
+
+    /**
+     * Renders the pocketwatch interior scene via the Renderer module.
+     */
+    render() {
+        this.renderer.render({
+            clockTime: this.clockTime,
+            ambientTime: this.ambientTime,
+            state: this.state.current,
+            cameraOffset: this.cameraOffset,
+            pointer: this.input.mouse,
+        });
+    }
+
+    /**
+     * Subtle frame-independent inspection nudge driven by arrow keys.
+     * Demonstrates Phase 01 directional input without pantograph physics.
+     * @param {number} dt
+     */
+    _updateCameraInspection(dt) {
+        const dir = this.input.getDirectionVector();
+        const maxOffset = 12;
+        const targetX = -dir.x * maxOffset;
+        const targetY = -dir.y * maxOffset;
+        const smoothing = 1 - Math.exp(-8 * dt);
+
+        this.cameraOffset.x += (targetX - this.cameraOffset.x) * smoothing;
+        this.cameraOffset.y += (targetY - this.cameraOffset.y) * smoothing;
+    }
+
+    _handleResize() {
+        this.renderer.resize();
+        if (this._isRunning) {
+            this.render();
+        }
+    }
+
+    _handleVisibilityChange() {
+        if (document.hidden) {
+            this._cancelPendingFrame();
+            this._lastTimestamp = null;
+            if (this.state.is(GameState.PLAYING)) {
+                this.state.setState(GameState.PAUSED);
+            }
+        } else if (this._isRunning) {
+            this._lastTimestamp = null;
+            this._scheduleNextFrame();
+        }
+    }
+
+    _bindUI() {
+        this.hud.muteBtn?.addEventListener('click', () => this.toggleMute());
+        this.hud.restartBtn?.addEventListener('click', () => {
+            if (!this.state.is(GameState.LOADING)) {
+                this.startOrRestartPlay();
+            }
+        });
+        this.hud.pauseBtn?.addEventListener('click', () => this.togglePause());
+
+        this.hud.primaryActionBtn?.addEventListener('click', () => {
+            if (this.state.is(GameState.PAUSED)) {
+                this.state.setState(GameState.PLAYING);
+            } else {
+                this.startOrRestartPlay();
+            }
+        });
+
+        this.hud.secondaryActionBtn?.addEventListener('click', () => {
+            this.state.setState(GameState.MENU);
+        });
+    }
+
+    _syncMuteUI() {
+        const { muteBtn, muteLabel } = this.hud;
+        if (muteBtn) {
+            muteBtn.setAttribute('aria-pressed', String(this.session.muted));
+        }
+        if (muteLabel) {
+            muteLabel.textContent = this.session.muted ? 'Sound: Muted' : 'Sound: On';
+        }
+    }
+
+    _syncOverlayAndHud() {
+        this._syncMuteUI();
+        this._updateLiveTelemetry();
+
+        const {
+            levelName,
+            score,
+            progressLabel,
+            progressFill,
+            progressBar,
+            pauseBtn,
+            restartBtn,
+            overlay,
+            overlayEyebrow,
+            overlayTitle,
+            overlaySubtitle,
+            primaryActionBtn,
+            secondaryActionBtn,
+            stateBadge,
+        } = this.hud;
+
+        if (levelName) {
+            levelName.textContent = this.session.levelName;
+        }
+        if (score) {
+            score.textContent = String(this.session.score).padStart(4, '0');
+        }
+        if (progressLabel) {
+            progressLabel.textContent = `${this.session.progressPercent}%`;
+        }
+        if (progressFill) {
+            progressFill.style.width = `${this.session.progressPercent}%`;
+        }
+        if (progressBar) {
+            progressBar.setAttribute('aria-valuenow', String(this.session.progressPercent));
+        }
+        if (stateBadge) {
+            stateBadge.textContent = `STATE: ${this.state.current}`;
+        }
+
+        const canPause = this.state.isAny(GameState.PLAYING, GameState.PAUSED);
+        if (pauseBtn) {
+            pauseBtn.disabled = !canPause;
+            pauseBtn.textContent = this.state.is(GameState.PAUSED) ? 'Resume' : 'Pause';
+        }
+        if (restartBtn) {
+            restartBtn.disabled = this.state.is(GameState.LOADING);
+        }
+
+        if (!overlay) {
+            return;
+        }
+
+        if (this.state.is(GameState.PLAYING)) {
+            overlay.classList.add('is-hidden');
+            return;
+        }
+
+        overlay.classList.remove('is-hidden');
+
+        const configs = {
+            [GameState.LOADING]: {
+                eyebrow: 'Calibrating Movement',
+                title: 'Horology Pantograph',
+                subtitle: 'Winding mainspring and inspecting brass clockwork...',
+                primaryText: '',
+                showPrimary: false,
+                showSecondary: false,
+            },
+            [GameState.MENU]: {
+                eyebrow: 'Pocketwatch Atelier',
+                title: 'Horology Pantograph',
+                subtitle: 'Step inside the brass escapement chamber. Mechanics and puzzles begin in upcoming phases.',
+                primaryText: 'Enter Workshop',
+                showPrimary: true,
+                showSecondary: false,
+            },
+            [GameState.PAUSED]: {
+                eyebrow: 'Escapement Halted',
+                title: 'Movement Paused',
+                subtitle: 'Press Escape or Resume to restart the watch mechanism.',
+                primaryText: 'Resume',
+                showPrimary: true,
+                showSecondary: true,
+            },
+            [GameState.LEVEL_COMPLETE]: {
+                eyebrow: 'Caliber Synchronized',
+                title: 'Chamber Complete',
+                subtitle: 'All horological bearings are aligned.',
+                primaryText: 'Replay Chamber',
+                showPrimary: true,
+                showSecondary: true,
+            },
+            [GameState.GAME_OVER]: {
+                eyebrow: 'Mainspring Exhausted',
+                title: 'Mechanism Stalled',
+                subtitle: 'Rewind the movement to try again.',
+                primaryText: 'Try Again',
+                showPrimary: true,
+                showSecondary: true,
+            },
+        };
+
+        const view = configs[this.state.current] ?? configs[GameState.MENU];
+        if (overlayEyebrow) overlayEyebrow.textContent = view.eyebrow;
+        if (overlayTitle) overlayTitle.textContent = view.title;
+        if (overlaySubtitle) overlaySubtitle.textContent = view.subtitle;
+        if (primaryActionBtn) {
+            primaryActionBtn.hidden = !view.showPrimary;
+            primaryActionBtn.textContent = view.primaryText;
+        }
+        if (secondaryActionBtn) {
+            secondaryActionBtn.hidden = !view.showSecondary;
+        }
+    }
+
+    _updateLiveTelemetry() {
+        if (this.hud.timer) {
+            this.hud.timer.textContent = formatTimer(this.session.elapsedSeconds);
+        }
+        if (this.hud.pointerReadout) {
+            const { x, y, isDown, isInside } = this.input.mouse;
+            if (!isInside) {
+                this.hud.pointerReadout.textContent = 'Pointer: —';
+            } else {
+                const pressTag = isDown ? ' [PRESSED]' : '';
+                this.hud.pointerReadout.textContent =
+                    `Pointer: ${Math.round(x)}, ${Math.round(y)}${pressTag}`;
+            }
+        }
+    }
+}
+
+/**
+ * Formats seconds as MM:SS.d for the HUD timer.
+ * @param {number} totalSeconds
+ * @returns {string}
+ */
+function formatTimer(totalSeconds) {
+    const safe = Math.max(0, totalSeconds);
+    const minutes = Math.floor(safe / 60);
+    const seconds = Math.floor(safe % 60);
+    const tenths = Math.floor((safe * 10) % 10);
+
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${tenths}`;
+}
