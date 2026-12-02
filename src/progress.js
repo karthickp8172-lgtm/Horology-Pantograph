@@ -126,6 +126,8 @@ export function calculateChallengeScore({
     endpointAccuracyPercent = 0,
     correctionCount = 0,
     maxCorrections = 3,
+    isSurvivalMode = false,
+    survivalRemainingSeconds = 0,
     completed = true,
 }) {
     const baseScore = completed ? 250 : 0;
@@ -144,8 +146,16 @@ export function calculateChallengeScore({
         correctionCount <= maxCorrections
             ? Math.max(40, 200 - correctionCount * 45) + cleanOffTrack
             : cleanOffTrack;
+    const survivalBonus =
+        completed && isSurvivalMode
+            ? Math.round(
+                  Math.min(140, Math.max(0, elapsedSeconds) * 1.4) +
+                      Math.min(260, Math.max(0, survivalRemainingSeconds) * 2.5)
+              )
+            : 0;
 
-    const totalScore = baseScore + accuracyBonus + endpointBonus + timeBonus + correctionBonus;
+    const totalScore =
+        baseScore + accuracyBonus + endpointBonus + timeBonus + correctionBonus + survivalBonus;
 
     return {
         baseScore,
@@ -153,6 +163,7 @@ export function calculateChallengeScore({
         endpointBonus,
         timeBonus,
         correctionBonus,
+        survivalBonus,
         accuracyScore: accuracyBonus,
         precisionBonus: endpointBonus + correctionBonus,
         totalScore,

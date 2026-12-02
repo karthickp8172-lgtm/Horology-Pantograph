@@ -221,7 +221,7 @@ export class Game {
 
     _resetLevelAttemptState() {
         const levelCfg = LEVELS_REGISTRY[this.currentLevelNumber] ?? LEVELS_REGISTRY[1];
-        const hasHazards = this.currentLevelNumber >= 2 && this.currentLevelNumber <= 4;
+        const hasHazards = this.currentLevelNumber >= 2 && this.currentLevelNumber <= 5;
 
         this.pantograph.setNodeCount(levelCfg.nodeCount);
         this.tracing.loadBlueprint(this.currentChallengeIndex, this.currentLevelNumber);
@@ -353,7 +353,12 @@ export class Game {
         this.sectionNotice = null;
         this.session.progressPercent = this.tracing.progressPercent;
 
+        const levelCfg = LEVELS_REGISTRY[this.currentLevelNumber] ?? LEVELS_REGISTRY[1];
         const bp = this.tracing.blueprint;
+        const survivalRemaining =
+            this.survivalTimeLimit !== null
+                ? Math.max(0, this.survivalTimeLimit - this.session.elapsedSeconds)
+                : 0;
         const rawBreakdown = calculateChallengeScore({
             accuracyPercent: this.tracing.accuracyPercent,
             requiredAccuracy: bp.requiredAccuracy,
@@ -363,6 +368,8 @@ export class Game {
             endpointAccuracyPercent: this.tracing.endpointAccuracyPercent,
             correctionCount: this.tracing.correctionCount,
             maxCorrections: bp.maxCorrections,
+            isSurvivalMode: Boolean(levelCfg.isSurvivalMode),
+            survivalRemainingSeconds: survivalRemaining,
             completed: true,
         });
         const totalScore = Math.max(0, rawBreakdown.totalScore - this.hazards.scorePenalty);
@@ -618,6 +625,17 @@ export class Game {
                         sfxVolume: this.settings.get().sfxVolume,
                     });
                 }
+                if (hazardEvents.tierEscalated) {
+                    this.soundFeedback.playEscalationAlert({
+                        muted: this.session.muted,
+                        sfxVolume: this.settings.get().sfxVolume,
+                    });
+                    this.sectionNotice = {
+                        title: `${this.hazards.escalationLabel.toUpperCase()} (${this.hazards.escalationMultiplier.toFixed(2)}×)`,
+                        remaining: 2.2,
+                        duration: 2.2,
+                    };
+                }
                 if (hazardEvents.collision?.hit) {
                     this.tracing.setDrawingActive(false);
                     this.tracing.applyAccuracyPenalty(HAZARD_CONFIG.accuracyPenaltyPerHit);
@@ -759,17 +777,25 @@ export class Game {
             !this.hazards.enabled || this.hazards.recoveryStunRemaining <= 0;
         if (canRecordTrace && this.tracing.recordOutputPoint(this.pantograph.output)) {
             this.session.progressPercent = this.tracing.progressPercent;
+            const levelCfg = LEVELS_REGISTRY[this.currentLevelNumber] ?? LEVELS_REGISTRY[1];
             const previewScore = calculateChallengeScore({
                 accuracyPercent: this.tracing.accuracyPercent,
                 requiredAccuracy: this.tracing.blueprint.requiredAccuracy,
                 elapsedSeconds: this.session.elapsedSeconds,
                 parTimeSeconds: this.tracing.blueprint.parTimeSeconds,
                 offTrackPoints: this.tracing.offTrackPoints,
+                isSurvivalMode: Boolean(levelCfg.isSurvivalMode),
+                survivalRemainingSeconds:
+                    this.survivalTimeLimit !== null
+                        ? Math.max(0, this.survivalTimeLimit - this.session.elapsedSeconds)
+                        : 0,
             });
             this.session.score = Math.max(
                 0,
-                Math.round(previewScore.accuracyScore * (this.tracing.progressPercent / 100)) -
-                    this.hazards.scorePenalty
+                Math.round(
+                    (previewScore.accuracyScore + (previewScore.survivalBonus ?? 0)) *
+                        (this.tracing.progressPercent / 100)
+                ) - this.hazards.scorePenalty
             );
             this._syncTracingUI();
 
@@ -1076,6 +1102,8 @@ export class Game {
             hazardObstacleWarning,
             hazardRecoveryPill,
             hazardRecoveryStatus,
+            hazardSurvivalPill,
+            hazardSurvivalValue,
         } = this.hud;
 
         const showHazards = this.hazards.enabled && this.state.is(GameState.PLAYING);
@@ -1098,10 +1126,11 @@ export class Game {
                 water.inputSubmerged ? 'danger' : water.leversSubmerged ? 'warn' : '';
         }
         if (hazardLeversStatus) {
+            const subCount = water.submergedNodeIds?.length ?? 0;
             hazardLeversStatus.textContent = water.inputSubmerged
                 ? 'NODE FLOODED!'
                 : water.leversSubmerged
-                    ? 'Submerged'
+                    ? (subCount > 0 ? `Submerged (${subCount} nodes)` : 'Submerged')
                     : 'Ready';
         }
 
@@ -1137,6 +1166,7 @@ export class Game {
                 const warnNames = {
                     [ObstacleType.GEAR_BARRIER]: 'GEAR WARN!',
                     [ObstacleType.SLIDING_BLOCK]: 'BLOCK WARN!',
+                    [ObstacleType.MOVING_PLATFORM]: 'PLATFORM WARN!',
                     [ObstacleType.PENDULUM_HAMMER]: 'HAMMER WARN!',
                     [ObstacleType.CLOCKWORK_ARM]: 'ARM WARN!',
                 };
@@ -1178,6 +1208,22 @@ export class Game {
                     `RECOVERING ${this.hazards.collisionCooldown.toFixed(1)}s`;
             } else {
                 hazardRecoveryStatus.textContent = 'Intact';
+            }
+        }
+        if (hazardSurvivalPill) {
+            const showSurvival = this.hazards.levelNumber === 5;
+            hazardSurvivalPill.hidden = !showSurvival;
+            if (showSurvival) {
+                hazardSurvivalPill.dataset.alert =
+                    this.hazards.escalationTier >= 3
+                        ? 'danger'
+                        : this.hazards.escalationTier >= 1
+                            ? 'warn'
+                            : '';
+                if (hazardSurvivalValue) {
+                    hazardSurvivalValue.textContent =
+                        `${this.hazards.escalationLabel} · ${this.hazards.escalationMultiplier.toFixed(2)}×`;
+                }
             }
         }
     }
@@ -1227,6 +1273,8 @@ export class Game {
             bdEndpoint,
             bdTime,
             bdCorrections,
+            bdSurvivalRow,
+            bdSurvival,
             overlayObjectives,
             unlockBanner,
             primaryActionBtn,
@@ -1309,11 +1357,11 @@ export class Game {
                 if (items.length >= 3) {
                     if (this.currentLevelNumber === 5) {
                         items[0].innerHTML =
-                            'Control the <strong>6-node grand horology pantograph</strong> (4 highlighted relay hubs, 5 alternating stages) via mouse drag or <strong>Arrow / WASD</strong>.';
+                            'Steer the <strong>6-node grand horology pantograph</strong> via mouse or <strong>Arrow / WASD</strong>; keep lower controls clear of variable cathedral floods.';
                         items[1].innerHTML =
-                            'Press <strong>Space</strong> (or click <strong>Draw: Standby</strong>) to trace the cathedral master blueprint onto the main dial.';
+                            'Survive escalating <strong>multi-pattern coils</strong>, moving <strong>platforms</strong>, gears, sliding blocks, hammers, and sweeping arms while tracing cleanly.';
                         items[2].innerHTML =
-                            `Coordinate all six linkage nodes smoothly and achieve <strong>≥${bp.requiredAccuracy}% accuracy</strong> (2★ ≥90% · 3★ ≥97% within ${bp.parTimeSeconds}s).`;
+                            `Complete within the survival timer at <strong>≥${bp.requiredAccuracy}% accuracy</strong> (2★ ≥90% · 3★ ≥97% within ${bp.parTimeSeconds}s).`;
                     } else if (this.currentLevelNumber === 4 && bp.isFinale) {
                         items[0].innerHTML =
                             'Complete all <strong>3 sequential stages</strong>: <em>Stage 1: Celestial Outer Ring → Stage 2: The Flooded Gear Network → Stage 3: The Grand Orrery Emblem</em>.';
@@ -1395,6 +1443,9 @@ export class Game {
                 if (bdEndpoint) bdEndpoint.textContent = `+${this.lastScoreBreakdown.endpointBonus ?? 0}`;
                 if (bdTime) bdTime.textContent = `+${this.lastScoreBreakdown.timeBonus ?? 0}`;
                 if (bdCorrections) bdCorrections.textContent = `+${this.lastScoreBreakdown.correctionBonus ?? 0}`;
+                const survBonus = this.lastScoreBreakdown.survivalBonus ?? 0;
+                if (bdSurvivalRow) bdSurvivalRow.hidden = survBonus <= 0;
+                if (bdSurvival) bdSurvival.textContent = `+${survBonus}`;
             }
         }
         if (overlayObjectives) {

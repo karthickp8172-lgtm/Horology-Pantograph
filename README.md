@@ -99,6 +99,14 @@
 - **Grand Horology Cathedral Theme (`src/renderer.js`)**: Monumental counter-rotating antique bronze/brass/gold cathedral gears, oscillating balance wheel, sweeping chronometer hands, and engraved sixty-tick chapter bezel (extreme survival hazards reserved for Phase 18).
 - **Three Playable Level 5 Challenges (`src/blueprint.js`, `src/menu.js`)**: *Master Gear Foundation*, *The Mechanical Universe*, and *Grand Horology Seal* integrated with precision tracing, scoring, star ratings, pause/retry, Level Select, and `localStorage` persistence.
 
+- **Six-Node Cathedral Calibration (`level-5-ch-1..3`)**: *Master Gear Foundation*, *The Mechanical Universe*, and *Grand Horology Seal* inside *The Grand Horology* cathedral clockwork backdrop.
+
+## Phase 18 — Level 5: Extreme Survival
+
+- **Extreme Variable Water Cycle (`src/hazards.js`, `src/config.js`)**: Modulated surge tide envelopes (`Rapid Surge`, `Cathedral Deluge`, `Cross-Tide Swell`, `Abyssal Crest`) with guaranteed pre-surge warning phases, lower-node dynamic submersion detection, and turbulent wave/foam visuals.
+- **Multi-Pattern Mainspring Coils & Combined Obstacles (`src/hazards.js`)**: Four distinct coil patterns (`linear`, `arc`, `figure_eight`, `orbital`) plus combined `gear_barrier`, `sliding_block`, `moving_platform`, `pendulum_hammer`, and `clockwork_arm` obstacles compatible with all 6 pantograph stages.
+- **Dynamic Escalation & Survival Scoring (`src/progress.js`, `src/game.js`)**: Smooth hazard escalation tiers (`Tier I`–`Tier IV`), survival countdown timer, collision shockwave rings, warning lamps & sound alerts, and survival bonus scoring alongside 1★/2★/3★ ratings.
+
 ## Project Structure
 
 ```text

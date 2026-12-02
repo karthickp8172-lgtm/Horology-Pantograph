@@ -241,6 +241,17 @@ export class SoundFeedback {
     }
 
     /**
+     * Plays a resonant chamber warning chime when extreme survival intensity escalates.
+     * @param {{ muted: boolean, sfxVolume: number }} options
+     */
+    playEscalationAlert({ muted, sfxVolume }) {
+        this._playTone({ muted, sfxVolume, type: 'sawtooth', freqStart: 440, freqEnd: 660, duration: 0.16, gainPeak: 0.065 });
+        window.setTimeout(() => {
+            this._playTone({ muted, sfxVolume, type: 'triangle', freqStart: 660, freqEnd: 880, duration: 0.18, gainPeak: 0.075 });
+        }, 90);
+    }
+
+    /**
      * Plays a resonant brass arpeggio fanfare when conquering the Level 3 Finale.
      * @param {{ muted: boolean, sfxVolume: number }} options
      */

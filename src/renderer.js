@@ -416,7 +416,7 @@ export class Renderer {
      * @param {number} ambientTime
      */
     _drawChamberWater(ctx, hazards, ambientTime) {
-        const { waterY, phase } = hazards.water;
+        const { waterY, phase, isExtreme } = hazards.water;
         const channelBottom = 720;
         const isWarn = phase === WaterPhase.WARNING;
 
@@ -425,27 +425,37 @@ export class Renderer {
         ctx.fillStyle = '#251a10';
         ctx.fillRect(108, HAZARD_CONFIG.waterCycle.lowWaterY - 4, this.logicalWidth - 216, 6);
 
-        // Warning glow band along the bottom before rising
+        // Warning glow band & dramatic wall beacons before rising
         if (isWarn) {
-            const pulse = 0.2 + Math.abs(Math.sin(ambientTime * 8)) * 0.28;
-            ctx.fillStyle = `rgba(235, 179, 82, ${pulse.toFixed(3)})`;
-            ctx.fillRect(108, waterY - 10, this.logicalWidth - 216, 10);
+            const pulse = 0.2 + Math.abs(Math.sin(ambientTime * (isExtreme ? 12 : 8))) * 0.34;
+            ctx.fillStyle = isExtreme
+                ? `rgba(240, 96, 82, ${pulse.toFixed(3)})`
+                : `rgba(235, 179, 82, ${pulse.toFixed(3)})`;
+            ctx.fillRect(108, waterY - 12, this.logicalWidth - 216, 12);
+
+            if (isExtreme) {
+                ctx.fillStyle = `rgba(240, 82, 108, ${(pulse * 0.65).toFixed(3)})`;
+                ctx.fillRect(108, 470, 8, waterY - 470);
+                ctx.fillRect(this.logicalWidth - 116, 470, 8, waterY - 470);
+            }
         }
 
         // Subterranean water body
         const waterGrad = ctx.createLinearGradient(0, waterY, 0, channelBottom);
-        waterGrad.addColorStop(0, 'rgba(44, 152, 176, 0.54)');
-        waterGrad.addColorStop(0.45, 'rgba(18, 76, 98, 0.72)');
-        waterGrad.addColorStop(1, 'rgba(7, 28, 40, 0.92)');
+        waterGrad.addColorStop(0, isExtreme ? 'rgba(54, 176, 198, 0.62)' : 'rgba(44, 152, 176, 0.54)');
+        waterGrad.addColorStop(0.45, 'rgba(18, 76, 98, 0.76)');
+        waterGrad.addColorStop(1, 'rgba(7, 28, 40, 0.94)');
         ctx.fillStyle = waterGrad;
 
-        const waveAmp = phase === WaterPhase.RISING || phase === WaterPhase.HIGH_WATER ? 4.2 : 2.4;
-        const waveSpeed = phase === WaterPhase.RISING ? 4.2 : 2.1;
+        const baseAmp = phase === WaterPhase.RISING || phase === WaterPhase.HIGH_WATER ? 4.2 : 2.4;
+        const waveAmp = isExtreme ? baseAmp * 1.45 : baseAmp;
+        const waveSpeed = phase === WaterPhase.RISING ? (isExtreme ? 5.6 : 4.2) : 2.2;
 
         ctx.beginPath();
         ctx.moveTo(108, channelBottom);
-        for (let x = 108; x <= this.logicalWidth - 108; x += 24) {
-            const wave = Math.sin(x * 0.022 + ambientTime * waveSpeed) * waveAmp;
+        for (let x = 108; x <= this.logicalWidth - 108; x += 20) {
+            const harmonic = isExtreme ? Math.cos(x * 0.045 - ambientTime * waveSpeed * 1.3) * 2.2 : 0;
+            const wave = Math.sin(x * 0.022 + ambientTime * waveSpeed) * waveAmp + harmonic;
             ctx.lineTo(x, waterY + wave);
         }
         ctx.lineTo(this.logicalWidth - 108, channelBottom);
@@ -454,16 +464,29 @@ export class Renderer {
 
         // Shimmering surface crest line
         ctx.strokeStyle = isWarn
-            ? 'rgba(248, 223, 156, 0.75)'
-            : 'rgba(155, 232, 245, 0.65)';
-        ctx.lineWidth = 2;
+            ? (isExtreme ? 'rgba(255, 168, 120, 0.9)' : 'rgba(248, 223, 156, 0.75)')
+            : (isExtreme ? 'rgba(182, 245, 255, 0.85)' : 'rgba(155, 232, 245, 0.65)');
+        ctx.lineWidth = isExtreme ? 2.6 : 2;
         ctx.beginPath();
-        for (let x = 108; x <= this.logicalWidth - 108; x += 24) {
-            const wave = Math.sin(x * 0.022 + ambientTime * waveSpeed) * waveAmp;
+        for (let x = 108; x <= this.logicalWidth - 108; x += 20) {
+            const harmonic = isExtreme ? Math.cos(x * 0.045 - ambientTime * waveSpeed * 1.3) * 2.2 : 0;
+            const wave = Math.sin(x * 0.022 + ambientTime * waveSpeed) * waveAmp + harmonic;
             if (x === 108) ctx.moveTo(x, waterY + wave);
             else ctx.lineTo(x, waterY + wave);
         }
         ctx.stroke();
+
+        if (isExtreme && hazards.water.levelRatio > 0.25) {
+            ctx.strokeStyle = 'rgba(130, 225, 245, 0.22)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            for (let x = 120; x <= this.logicalWidth - 120; x += 24) {
+                const subWave = Math.sin(x * 0.03 - ambientTime * 2.8) * 3.5;
+                if (x === 120) ctx.moveTo(x, waterY + 18 + subWave);
+                else ctx.lineTo(x, waterY + 18 + subWave);
+            }
+            ctx.stroke();
+        }
 
         // Concentric surface water ripples
         for (const r of hazards.waterRipples ?? []) {
@@ -497,14 +520,40 @@ export class Renderer {
         ctx.save();
 
         for (const coil of hazards.coils) {
-            // Visible predefined rail track
+            // Visible predefined rail track (linear, arc, orbital, or figure-8)
             ctx.save();
             ctx.setLineDash([5, 6]);
-            ctx.strokeStyle = 'rgba(229, 190, 107, 0.22)';
+            ctx.strokeStyle = 'rgba(229, 190, 107, 0.24)';
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.moveTo(coil.start.x, coil.start.y);
-            ctx.lineTo(coil.end.x, coil.end.y);
+            if (coil.pattern === 'arc') {
+                const steps = 20;
+                for (let i = 0; i <= steps; i++) {
+                    const p = i / steps;
+                    const bow = Math.sin(p * Math.PI);
+                    const tx = coil.start.x + (coil.end.x - coil.start.x) * p + (coil.bowX ?? 0) * bow;
+                    const ty = coil.start.y + (coil.end.y - coil.start.y) * p + (coil.bowY ?? 0) * bow;
+                    if (i === 0) ctx.moveTo(tx, ty);
+                    else ctx.lineTo(tx, ty);
+                }
+            } else if (coil.pattern === 'figure_eight' && coil.center) {
+                const steps = 36;
+                for (let i = 0; i <= steps; i++) {
+                    const theta = (i / steps) * Math.PI;
+                    const tx =
+                        coil.center.x +
+                        Math.sin(theta * 2) * (coil.rx ?? 95) * 0.5 +
+                        Math.cos(theta) * (coil.rx ?? 95) * 0.5;
+                    const ty = coil.center.y + Math.sin(theta * 2) * (coil.ry ?? 60);
+                    if (i === 0) ctx.moveTo(tx, ty);
+                    else ctx.lineTo(tx, ty);
+                }
+            } else if (coil.pattern === 'orbital' && coil.center) {
+                ctx.ellipse(coil.center.x, coil.center.y, coil.rx ?? 120, coil.ry ?? 22, 0, 0, Math.PI * 2);
+            } else {
+                ctx.moveTo(coil.start.x, coil.start.y);
+                ctx.lineTo(coil.end.x, coil.end.y);
+            }
             ctx.stroke();
             ctx.restore();
 
@@ -571,7 +620,15 @@ export class Renderer {
             ctx.restore();
         }
 
-        // Collision spark burst
+        // Collision shockwave rings & spark bursts
+        for (const r of hazards.impactRings ?? []) {
+            const alpha = Math.max(0, r.life / Math.max(0.01, r.maxLife));
+            ctx.strokeStyle = `rgba(240, 82, 108, ${(alpha * 0.85).toFixed(3)})`;
+            ctx.lineWidth = 2.6 * alpha + 0.8;
+            ctx.beginPath();
+            ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+            ctx.stroke();
+        }
         for (const s of hazards.sparks) {
             const alpha = Math.max(0, s.life / s.maxLife);
             ctx.fillStyle = `rgba(255, 210, 120, ${alpha.toFixed(3)})`;
@@ -598,6 +655,7 @@ export class Renderer {
         const drawers = {
             [ObstacleType.GEAR_BARRIER]: (obs) => this._drawGearBarrier(ctx, obs, ambientTime),
             [ObstacleType.SLIDING_BLOCK]: (obs) => this._drawSlidingBlock(ctx, obs, ambientTime),
+            [ObstacleType.MOVING_PLATFORM]: (obs) => this._drawMovingPlatform(ctx, obs, ambientTime),
             [ObstacleType.PENDULUM_HAMMER]: (obs) => this._drawPendulumHammer(ctx, obs, ambientTime),
             [ObstacleType.CLOCKWORK_ARM]: (obs) => this._drawClockworkArm(ctx, obs, ambientTime),
         };
@@ -770,6 +828,57 @@ export class Renderer {
             ctx.lineTo(sx + 8, -halfH + 4);
             ctx.stroke();
         }
+        ctx.restore();
+
+        this._drawWarningBeacon(ctx, obs.x, obs.y - halfH - 10, obs, ambientTime);
+    }
+
+    _drawMovingPlatform(ctx, obs, ambientTime) {
+        const colors = this._getObstacleColors(obs, ambientTime);
+        const halfW = obs.width * 0.5;
+        const halfH = obs.height * 0.5;
+        const minX = Math.min(obs.start.x, obs.end.x) - halfW - 4;
+        const maxX = Math.max(obs.start.x, obs.end.x) + halfW + 4;
+        const minY = Math.min(obs.start.y, obs.end.y) - halfH - 6;
+        const maxY = Math.max(obs.start.y, obs.end.y) + halfH + 6;
+
+        ctx.save();
+        // Vertical / travel guide columns and danger envelope
+        ctx.strokeStyle = 'rgba(229, 190, 107, 0.24)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(obs.start.x - halfW * 0.55, minY);
+        ctx.lineTo(obs.end.x - halfW * 0.55, maxY);
+        ctx.moveTo(obs.start.x + halfW * 0.55, minY);
+        ctx.lineTo(obs.end.x + halfW * 0.55, maxY);
+        ctx.stroke();
+
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = colors.stroke;
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(minX, minY, maxX - minX, maxY - minY);
+        ctx.setLineDash([]);
+
+        // Reciprocating toothed mechanical platform carriage
+        ctx.translate(obs.x, obs.y);
+        const platGrad = ctx.createLinearGradient(0, -halfH, 0, halfH);
+        platGrad.addColorStop(0, colors.isActive ? '#e37e62' : '#d2a252');
+        platGrad.addColorStop(0.5, colors.isActive ? '#802323' : '#6c491d');
+        platGrad.addColorStop(1, '#261709');
+        ctx.fillStyle = platGrad;
+        ctx.beginPath();
+        ctx.roundRect(-halfW, -halfH, obs.width, obs.height, 4);
+        ctx.fill();
+
+        ctx.strokeStyle = colors.stroke;
+        ctx.lineWidth = colors.isActive || colors.isWarn ? 2.4 : 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = colors.isActive ? PALETTE.rubyGlow : PALETTE.brassBright;
+        ctx.beginPath();
+        ctx.arc(-halfW + 8, 0, 3, 0, Math.PI * 2);
+        ctx.arc(halfW - 8, 0, 3, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
 
         this._drawWarningBeacon(ctx, obs.x, obs.y - halfH - 10, obs, ambientTime);
@@ -1309,20 +1418,50 @@ export class Renderer {
         ctx.stroke();
         ctx.restore();
 
-        // Ornate antique brass flanking columns
-        for (const px of [72, 1172]) {
-            const pGrad = ctx.createLinearGradient(px, 0, px + 36, 0);
-            pGrad.addColorStop(0, '#3a2410');
-            pGrad.addColorStop(0.5, '#a87d39');
-            pGrad.addColorStop(1, '#261709');
-            ctx.fillStyle = pGrad;
-            ctx.fillRect(px, 60, 36, 565);
-            ctx.strokeStyle = 'rgba(248, 223, 156, 0.35)';
-            ctx.strokeRect(px, 60, 36, 565);
+        if (viewState.hazards?.enabled) {
+            this._drawChamberStructures(ctx, viewState.ambientTime, viewState.hazards);
+
+            // Cathedral warning lamp sconces on both upper pillars during survival alerts
+            const hasAlert =
+                viewState.hazards.water?.phase === WaterPhase.WARNING ||
+                viewState.hazards.water?.phase === WaterPhase.RISING ||
+                viewState.hazards.coils?.some((c) => c.state === CoilState.WARNING) ||
+                viewState.hazards.obstacles?.some((o) => o.state === ObstacleState.WARNING);
+            if (hasAlert) {
+                const lampPulse = 0.5 + 0.5 * Math.sin(viewState.ambientTime * 14);
+                const dangerActive =
+                    viewState.hazards.water?.phase === WaterPhase.WARNING ||
+                    viewState.hazards.water?.phase === WaterPhase.RISING;
+                const lampColor = dangerActive
+                    ? `rgba(240, 82, 108, ${(0.5 + lampPulse * 0.48).toFixed(3)})`
+                    : `rgba(248, 190, 82, ${(0.45 + lampPulse * 0.48).toFixed(3)})`;
+                for (const lx of [90, 1190]) {
+                    ctx.fillStyle = lampColor;
+                    ctx.beginPath();
+                    ctx.arc(lx, 128, 9 + lampPulse * 4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        } else {
+            // Ornate antique brass flanking columns (non-hazard preview)
+            for (const px of [72, 1172]) {
+                const pGrad = ctx.createLinearGradient(px, 0, px + 36, 0);
+                pGrad.addColorStop(0, '#3a2410');
+                pGrad.addColorStop(0.5, '#a87d39');
+                pGrad.addColorStop(1, '#261709');
+                ctx.fillStyle = pGrad;
+                ctx.fillRect(px, 60, 36, 565);
+                ctx.strokeStyle = 'rgba(248, 223, 156, 0.35)';
+                ctx.strokeRect(px, 60, 36, 565);
+            }
         }
 
         ctx.restore();
-        this._drawAtmosphericGlow(ctx, viewState.ambientTime);
+        if (viewState.hazards?.enabled) {
+            this._drawChamberAtmosphere(ctx, viewState.ambientTime, viewState.hazards);
+        } else {
+            this._drawAtmosphericGlow(ctx, viewState.ambientTime);
+        }
         this._drawDustMotes(ctx, viewState.ambientTime);
         this._drawVignette(ctx);
     }
@@ -2448,6 +2587,7 @@ export class Renderer {
         }
 
         // 4. Pivot joints, relay hubs, and anchor pedestal
+        const submergedSet = new Set(hazards?.water?.submergedNodeIds ?? []);
         for (const joint of pantograph.joints) {
             if (joint.role === 'anchor') {
                 this._drawPantographAnchor(ctx, joint);
@@ -2455,6 +2595,17 @@ export class Renderer {
                 this._drawPantographRelay(ctx, joint);
             } else if (joint.role === 'elbow' || joint.role === 'pivot') {
                 this._drawPantographPivot(ctx, joint, joint.role === 'elbow');
+            }
+
+            if (submergedSet.has(joint.id) && joint.role !== 'input') {
+                const subPulse = 0.45 + 0.45 * Math.sin(ambientTime * 10);
+                ctx.save();
+                ctx.strokeStyle = `rgba(122, 219, 240, ${subPulse.toFixed(3)})`;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(joint.x, joint.y, 13, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
             }
         }
 
