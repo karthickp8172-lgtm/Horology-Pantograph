@@ -68,6 +68,11 @@
 - **Geometric Collision & Gameplay Effects (`src/hazards.js`, `src/game.js`)**: Closed-form segment-to-segment, AABB, and angular gear-sector intersection tests against all movable pantograph joints and arms, enforced collision cooldowns (`2.2s`), temporary recovery stun (`0.85s`), tracing interruption, accuracy/score penalties, spark particles, and screen shake.
 - **Visual & Optional Audio Warnings + HUD (`src/renderer.js`, `src/settings.js`, `index.html`)**: Flashing amber caution beacons and warning outlines before every sweep, optional Web Audio mechanical warning tones, and dedicated Level 3 obstacle warning & recovery status telemetry pills in the HUD while keeping Level 1 and Level 2 unchanged.
 
+## Phase 11 & Phase 12 — Level 3: Precision Blueprints & Coilworks Finale
+
+- **The Master Coilworks Blueprint (`src/blueprint.js`, `src/tracing.js`)**: Boss-style Challenge 4 for Level 3 divided into three sequential connected sections — *Section 1: Outer Gear Assembly*, *Section 2: Central Clockwork Pattern*, and *Section 3: Master Coilworks Emblem* — requiring sequential section completion while locking finished sections onto the blueprint canvas (`src/renderer.js`).
+- **Escalating Section Hazards & Precision Telemetry (`src/hazards.js`, `src/progress.js`, `src/game.js`)**: Dynamic section speed scaling (`0.88x` → `1.05x` → `1.24x`) across all four moving clockwork obstacles, water cycle, and mainspring coils; endpoint accuracy, missing-section detection, excessive-deviation alerts, 5-part score breakdown, consistent `1★ / 2★ (≥90%) / 3★ (≥97% in Par Time)` ratings, Replay & Continue completion screen, and `Level 4` unlock persisted in `localStorage` upon Finale victory without adding Level 4 gameplay yet.
+
 ## Project Structure
 
 ```text

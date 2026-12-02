@@ -225,6 +225,25 @@ export class SoundFeedback {
     }
 
     /**
+     * Plays an ascending horological lock-in chime when completing a Finale blueprint section.
+     * @param {{ muted: boolean, sfxVolume: number }} options
+     */
+    playSectionComplete({ muted, sfxVolume }) {
+        this._playTone({ muted, sfxVolume, type: 'triangle', freqStart: 587, freqEnd: 880, duration: 0.18, gainPeak: 0.09 });
+    }
+
+    /**
+     * Plays a resonant brass arpeggio fanfare when conquering the Level 3 Finale.
+     * @param {{ muted: boolean, sfxVolume: number }} options
+     */
+    playFinaleVictory({ muted, sfxVolume }) {
+        this._playTone({ muted, sfxVolume, type: 'triangle', freqStart: 523, freqEnd: 784, duration: 0.28, gainPeak: 0.1 });
+        window.setTimeout(() => {
+            this._playTone({ muted, sfxVolume, type: 'sine', freqStart: 784, freqEnd: 1046, duration: 0.34, gainPeak: 0.09 });
+        }, 120);
+    }
+
+    /**
      * @param {{ muted: boolean, sfxVolume: number, type: OscillatorType, freqStart: number, freqEnd: number, duration: number, gainPeak: number }} cfg
      */
     _playTone({ muted, sfxVolume, type, freqStart, freqEnd, duration, gainPeak }) {

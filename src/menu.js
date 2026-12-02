@@ -439,12 +439,14 @@ export class MenuController {
             this._level3LockBadge.hidden = l3.unlocked;
         }
         if (this._level3ProgressSummary) {
+            const level4Unlocked = this.progress.isLevelUnlocked(4);
             if (!l3.unlocked) {
                 this._level3ProgressSummary.textContent =
                     'Complete all 3 Level 2 challenges to unlock.';
             } else if (l3.completedCount > 0) {
+                const l4Note = level4Unlocked ? ' · Level 4 Unlocked!' : '';
                 this._level3ProgressSummary.textContent =
-                    `Completed: ${l3.completedCount}/${l3.totalChallenges} · Stars: ${l3.totalStars}/${l3.maxStars} · Score: ${l3.totalScore}`;
+                    `Completed: ${l3.completedCount}/${l3.totalChallenges} · Stars: ${l3.totalStars}/${l3.maxStars} · Score: ${l3.totalScore}${l4Note}`;
             } else {
                 this._level3ProgressSummary.textContent =
                     'Operate the extended 4-node mechanism inside the Coilworks Labyrinth.';

@@ -166,7 +166,8 @@ export class Renderer {
                 viewState.pantograph,
                 viewState.ambientTime,
                 Boolean(viewState.tracing?.drawingActive),
-                viewState.hazards
+                viewState.hazards,
+                Boolean(viewState.tracing?.excessiveDeviationActive)
             );
         }
 
@@ -178,6 +179,10 @@ export class Renderer {
             this._drawClockworkObstacles(ctx, viewState.hazards, viewState.ambientTime);
             this._drawMainspringCoils(ctx, viewState.hazards, viewState.ambientTime);
             this._drawChamberWater(ctx, viewState.hazards, viewState.ambientTime);
+        }
+
+        if (viewState.sectionNotice && viewState.state === GameState.PLAYING) {
+            this._drawSectionNotice(ctx, viewState.sectionNotice);
         }
 
         if (viewState.state === GameState.PLAYING && viewState.pointer.isInside) {
@@ -1823,7 +1828,13 @@ export class Renderer {
      * @param {number} ambientTime
      */
     _drawBlueprintAndTracing(ctx, tracing, ambientTime) {
-        const { blueprint, strokes, drawingActive } = tracing;
+        const {
+            blueprint,
+            strokes,
+            drawingActive,
+            completedSections = [],
+            activeSectionIndex = 0,
+        } = tracing;
         const { miniCenter, miniRadius, targetCenter, targetRadius } = blueprint;
 
         ctx.save();
@@ -1846,18 +1857,39 @@ export class Renderer {
         ctx.fill();
         ctx.stroke();
 
-        // Miniature reference lines
-        ctx.strokeStyle = 'rgba(248, 223, 156, 0.82)';
-        ctx.lineWidth = 2;
+        // Locked & upcoming Finale sections on miniature preview
+        if (completedSections.length > 0) {
+            ctx.strokeStyle = 'rgba(123, 224, 160, 0.55)';
+            ctx.lineWidth = 1.8;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            for (const sec of completedSections) {
+                this._strokePolylines(ctx, sec.miniPolylines);
+            }
+        }
+        if (Array.isArray(blueprint.sections)) {
+            ctx.strokeStyle = 'rgba(229, 190, 107, 0.2)';
+            ctx.lineWidth = 1.2;
+            for (let idx = activeSectionIndex + 1; idx < blueprint.sections.length; idx++) {
+                this._strokePolylines(ctx, blueprint.sections[idx].miniPolylines);
+            }
+        }
+
+        // Active miniature reference lines
+        ctx.strokeStyle = 'rgba(248, 223, 156, 0.88)';
+        ctx.lineWidth = 2.1;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         this._strokePolylines(ctx, blueprint.miniPolylines);
 
+        const miniTitle = Array.isArray(blueprint.sections)
+            ? `MINIATURE · SEC ${activeSectionIndex + 1}/${blueprint.sections.length}`
+            : 'MINIATURE BLUEPRINT';
         this._drawCanvasTag(
             ctx,
             miniCenter.x,
             miniCenter.y - miniBoxSize * 0.5 - 12,
-            'MINIATURE BLUEPRINT'
+            miniTitle
         );
         ctx.restore();
 
@@ -1881,9 +1913,38 @@ export class Renderer {
         ctx.fill();
         ctx.stroke();
 
-        // Dashed target guide path (missing sections remain visibly dashed)
+        // Previously completed Finale sections locked onto target wall
+        if (completedSections.length > 0) {
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            for (const sec of completedSections) {
+                ctx.strokeStyle = 'rgba(235, 202, 122, 0.38)';
+                ctx.lineWidth = 2.4;
+                this._strokePolylines(ctx, sec.targetPolylines);
+
+                ctx.strokeStyle = 'rgba(123, 224, 160, 0.78)';
+                ctx.lineWidth = 3.2;
+                this._strokePolylines(ctx, sec.strokes.map((pts) => ({ points: pts })));
+            }
+            ctx.restore();
+        }
+
+        // Upcoming locked Finale sections previewed faintly
+        if (Array.isArray(blueprint.sections)) {
+            ctx.save();
+            ctx.setLineDash([4, 8]);
+            ctx.strokeStyle = 'rgba(111, 164, 216, 0.16)';
+            ctx.lineWidth = 1.4;
+            for (let idx = activeSectionIndex + 1; idx < blueprint.sections.length; idx++) {
+                this._strokePolylines(ctx, blueprint.sections[idx].targetPolylines);
+            }
+            ctx.restore();
+        }
+
+        // Dashed active target guide path
         ctx.setLineDash([7, 6]);
-        ctx.strokeStyle = 'rgba(111, 164, 216, 0.48)';
+        ctx.strokeStyle = 'rgba(111, 164, 216, 0.52)';
         ctx.lineWidth = 2.4;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -1899,18 +1960,24 @@ export class Renderer {
                 ctx.arc(sample.x, sample.y, 2.7, 0, Math.PI * 2);
                 ctx.fill();
             } else {
-                ctx.fillStyle = 'rgba(111, 164, 216, 0.28)';
+                ctx.fillStyle = 'rgba(111, 164, 216, 0.30)';
                 ctx.beginPath();
-                ctx.arc(sample.x, sample.y, 1.5, 0, Math.PI * 2);
+                ctx.arc(sample.x, sample.y, 1.6, 0, Math.PI * 2);
                 ctx.fill();
             }
         }
 
+        const activeMeta = Array.isArray(blueprint.sections)
+            ? blueprint.sections[activeSectionIndex]
+            : null;
+        const targetLabel = activeMeta
+            ? `${activeMeta.title.toUpperCase()} · ${blueprint.recommendedScale.toFixed(2)}×`
+            : `TARGET WALL · ${blueprint.recommendedScale.toFixed(2)}×`;
         this._drawCanvasTag(
             ctx,
             targetCenter.x,
             targetCenter.y - targetBoxSize * 0.5 - 12,
-            `TARGET WALL · ${blueprint.recommendedScale.toFixed(2)}×`
+            targetLabel
         );
         ctx.restore();
 
@@ -1970,7 +2037,14 @@ export class Renderer {
      * @param {number} ambientTime
      * @param {boolean} [drawingActive=false]
      */
-    _drawPantograph(ctx, pantograph, ambientTime, drawingActive = false, hazards = null) {
+    _drawPantograph(
+        ctx,
+        pantograph,
+        ambientTime,
+        drawingActive = false,
+        hazards = null,
+        excessiveDeviation = false
+    ) {
         const { anchor, input, output, reachLimits } = pantograph;
 
         ctx.save();
@@ -2033,7 +2107,15 @@ export class Renderer {
 
         // 5. Miniature input point & enlarged output point
         this._drawPantographInputHandle(ctx, input, pantograph.isHovered, pantograph.isDragging, ambientTime);
-        this._drawPantographOutputNib(ctx, output, pantograph.scale, pantograph.isDragging, ambientTime, drawingActive);
+        this._drawPantographOutputNib(
+            ctx,
+            output,
+            pantograph.scale,
+            pantograph.isDragging,
+            ambientTime,
+            drawingActive,
+            excessiveDeviation
+        );
 
         ctx.restore();
     }
@@ -2339,7 +2421,15 @@ export class Renderer {
      * @param {number} ambientTime
      * @param {boolean} [drawingActive=false]
      */
-    _drawPantographOutputNib(ctx, output, scale, isDragging, ambientTime, drawingActive = false) {
+    _drawPantographOutputNib(
+        ctx,
+        output,
+        scale,
+        isDragging,
+        ambientTime,
+        drawingActive = false,
+        excessiveDeviation = false
+    ) {
         const ringRadius = drawingActive
             ? 18 + Math.sin(ambientTime * 8) * 2.5
             : isDragging
@@ -2348,6 +2438,15 @@ export class Renderer {
 
         ctx.save();
         ctx.translate(output.x, output.y);
+
+        if (excessiveDeviation && drawingActive) {
+            const devPulse = 0.5 + 0.5 * Math.sin(ambientTime * 18);
+            ctx.strokeStyle = `rgba(240, 82, 108, ${(0.55 + devPulse * 0.4).toFixed(3)})`;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(0, 0, ringRadius + 8, 0, Math.PI * 2);
+            ctx.stroke();
+        }
 
         // Luminous tracing halo
         const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 30);
@@ -2388,8 +2487,42 @@ export class Renderer {
         ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
         ctx.fill();
 
-        const modeLabel = drawingActive ? 'TRACING' : 'STANDBY';
+        const modeLabel = excessiveDeviation && drawingActive
+            ? 'OFF-PATH'
+            : drawingActive
+                ? 'TRACING'
+                : 'STANDBY';
         this._drawCanvasTag(ctx, 0, 29, `OUTPUT (${scale.toFixed(2)}× · ${modeLabel})`);
+        ctx.restore();
+    }
+
+    /**
+     * Displays a brief celebratory banner when advancing between Master Coilworks Finale sections.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {{ title: string, remaining: number, duration: number }} notice
+     */
+    _drawSectionNotice(ctx, notice) {
+        const alpha = Math.min(1, notice.remaining / Math.max(0.1, notice.duration * 0.45));
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
+        const y = 136;
+        const w = 430;
+        const h = 34;
+        const x = this.logicalWidth * 0.5 - w * 0.5;
+
+        ctx.fillStyle = 'rgba(18, 12, 7, 0.92)';
+        ctx.strokeStyle = 'rgba(248, 223, 156, 0.85)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '700 13px Cinzel, serif';
+        ctx.fillStyle = '#ffe59f';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(notice.title, this.logicalWidth * 0.5, y + h * 0.5 + 0.5);
         ctx.restore();
     }
 

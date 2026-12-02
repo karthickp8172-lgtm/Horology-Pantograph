@@ -526,6 +526,170 @@ export const LEVEL_3_BLUEPRINTS = Object.freeze([
             },
         ],
     },
+    {
+        id: 'level-3-ch-4',
+        levelNumber: 3,
+        challengeNumber: 4,
+        isFinale: true,
+        title: 'The Master Coilworks Blueprint',
+        name: 'Level 3 · Finale — The Master Coilworks Blueprint',
+        difficulty: 'Finale',
+        toleranceLevel: 'Sovereign',
+        description:
+            'Boss challenge: complete all three connected blueprint sections sequentially while mastering Coilworks hazards.',
+        recommendedScale: 2.5,
+        miniCenter: { x: 445, y: 405 },
+        requiredAccuracy: 85,
+        toleranceRadius: 15,
+        parTimeSeconds: 115,
+        maxCorrections: 4,
+        sections: [
+            {
+                id: 'finale-sec-1',
+                sectionNumber: 1,
+                title: 'Section 1: Outer Gear Assembly',
+                requiredAccuracy: 85,
+                hazardSpeedScale: 0.88,
+                shapes: [
+                    {
+                        type: 'polygon',
+                        points: buildGearPolygon(0, 0, 0.94, 0.78, 12),
+                    },
+                    {
+                        type: 'circle',
+                        cx: 0,
+                        cy: 0,
+                        r: 0.67,
+                        segments: 34,
+                    },
+                    {
+                        type: 'line',
+                        from: { x: 0, y: -0.94 },
+                        to: { x: 0, y: -0.67 },
+                    },
+                    {
+                        type: 'line',
+                        from: { x: 0.94, y: 0 },
+                        to: { x: 0.67, y: 0 },
+                    },
+                    {
+                        type: 'line',
+                        from: { x: 0, y: 0.94 },
+                        to: { x: 0, y: 0.67 },
+                    },
+                    {
+                        type: 'line',
+                        from: { x: -0.94, y: 0 },
+                        to: { x: -0.67, y: 0 },
+                    },
+                ],
+            },
+            {
+                id: 'finale-sec-2',
+                sectionNumber: 2,
+                title: 'Section 2: Central Clockwork Pattern',
+                requiredAccuracy: 85,
+                hazardSpeedScale: 1.05,
+                shapes: [
+                    {
+                        type: 'arc',
+                        cx: 0,
+                        cy: 0,
+                        r: 0.56,
+                        startAngle: -Math.PI * 0.85,
+                        endAngle: -Math.PI * 0.15,
+                        segments: 20,
+                    },
+                    {
+                        type: 'arc',
+                        cx: 0,
+                        cy: 0,
+                        r: 0.56,
+                        startAngle: Math.PI * 0.15,
+                        endAngle: Math.PI * 0.85,
+                        segments: 20,
+                    },
+                    {
+                        type: 'polygon',
+                        points: buildGearPolygon(0, 0, 0.45, 0.34, 8),
+                    },
+                    {
+                        type: 'line',
+                        from: { x: -0.67, y: 0 },
+                        to: { x: -0.45, y: 0 },
+                    },
+                    {
+                        type: 'line',
+                        from: { x: 0.45, y: 0 },
+                        to: { x: 0.67, y: 0 },
+                    },
+                ],
+            },
+            {
+                id: 'finale-sec-3',
+                sectionNumber: 3,
+                title: 'Section 3: Master Coilworks Emblem',
+                requiredAccuracy: 85,
+                hazardSpeedScale: 1.24,
+                shapes: [
+                    {
+                        type: 'polygon',
+                        points: [
+                            { x: 0, y: -0.34 },
+                            { x: 0.09, y: -0.09 },
+                            { x: 0.34, y: 0 },
+                            { x: 0.09, y: 0.09 },
+                            { x: 0, y: 0.34 },
+                            { x: -0.09, y: 0.09 },
+                            { x: -0.34, y: 0 },
+                            { x: -0.09, y: -0.09 },
+                        ],
+                    },
+                    {
+                        type: 'circle',
+                        cx: 0,
+                        cy: 0,
+                        r: 0.18,
+                        segments: 18,
+                    },
+                    {
+                        type: 'line',
+                        from: { x: -0.34, y: 0 },
+                        to: { x: 0.34, y: 0 },
+                    },
+                    {
+                        type: 'line',
+                        from: { x: 0, y: -0.34 },
+                        to: { x: 0, y: 0.34 },
+                    },
+                ],
+            },
+        ],
+        shapes: [
+            {
+                type: 'polygon',
+                points: buildGearPolygon(0, 0, 0.94, 0.78, 12),
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.67,
+                segments: 34,
+            },
+            {
+                type: 'polygon',
+                points: buildGearPolygon(0, 0, 0.45, 0.34, 8),
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.18,
+                segments: 18,
+            },
+        ],
+    },
 ]);
 
 export const LEVEL_BLUEPRINTS = Object.freeze({
@@ -681,44 +845,11 @@ function samplePolylines(polylines, spacing) {
     return samples;
 }
 
-/**
- * Builds a complete miniature + target blueprint instance aligned with the
- * pantograph anchor so tracing over the miniature projects onto the target area.
- *
- * @param {string | number} [idOrIndex=0]
- * @param {{
- *   levelNumber?: number,
- *   anchor?: { x: number, y: number },
- *   miniCenter?: { x: number, y: number },
- *   miniRadius?: number,
- * }} [placement]
- */
-export function createBlueprintInstance(idOrIndex = 0, placement = {}) {
-    const levelList = getBlueprintsForLevel(placement.levelNumber ?? 1);
-    const allBlueprints = [...BLUEPRINT_LIBRARY, ...LEVEL_2_BLUEPRINTS, ...LEVEL_3_BLUEPRINTS];
-
-    let template = levelList[0];
-    if (typeof idOrIndex === 'number') {
-        template = levelList[idOrIndex] ?? levelList[0];
-    } else if (typeof idOrIndex === 'string') {
-        template = allBlueprints.find((bp) => bp.id === idOrIndex) ?? levelList[0];
-    }
-
-    const anchor = placement.anchor ?? PANTOGRAPH_CONFIG.anchor;
-    const miniCenter = placement.miniCenter ?? template.miniCenter ?? BLUEPRINT_CONFIG.miniCenter;
-    const miniRadius = placement.miniRadius ?? BLUEPRINT_CONFIG.miniRadius;
-    const targetScale = template.recommendedScale ?? BLUEPRINT_CONFIG.defaultTargetScale;
-
-    const targetCenter = {
-        x: anchor.x + (miniCenter.x - anchor.x) * targetScale,
-        y: anchor.y + (miniCenter.y - anchor.y) * targetScale,
-    };
-    const targetRadius = miniRadius * targetScale;
-
-    const miniPolylines = template.shapes.map((shape) =>
+function buildGeometryForShapes(shapes, miniCenter, miniRadius, targetCenter, targetRadius) {
+    const miniPolylines = shapes.map((shape) =>
         materializeShape(shape, miniCenter, miniRadius)
     );
-    const targetPolylines = template.shapes.map((shape) =>
+    const targetPolylines = shapes.map((shape) =>
         materializeShape(shape, targetCenter, targetRadius)
     );
 
@@ -752,14 +883,91 @@ export function createBlueprintInstance(idOrIndex = 0, placement = {}) {
         }
     }
 
+    return {
+        miniPolylines,
+        targetPolylines,
+        targetSegments,
+        targetSamples,
+        targetEndpoints,
+    };
+}
+
+/**
+ * Builds a complete miniature + target blueprint instance aligned with the
+ * pantograph anchor so tracing over the miniature projects onto the target area.
+ * Supports single-section blueprints and Phase 12 multi-section Finale blueprints.
+ *
+ * @param {string | number} [idOrIndex=0]
+ * @param {{
+ *   levelNumber?: number,
+ *   anchor?: { x: number, y: number },
+ *   miniCenter?: { x: number, y: number },
+ *   miniRadius?: number,
+ * }} [placement]
+ */
+export function createBlueprintInstance(idOrIndex = 0, placement = {}) {
+    const levelList = getBlueprintsForLevel(placement.levelNumber ?? 1);
+    const allBlueprints = [...BLUEPRINT_LIBRARY, ...LEVEL_2_BLUEPRINTS, ...LEVEL_3_BLUEPRINTS];
+
+    let template = levelList[0];
+    if (typeof idOrIndex === 'number') {
+        template = levelList[idOrIndex] ?? levelList[0];
+    } else if (typeof idOrIndex === 'string') {
+        template = allBlueprints.find((bp) => bp.id === idOrIndex) ?? levelList[0];
+    }
+
+    const anchor = placement.anchor ?? PANTOGRAPH_CONFIG.anchor;
+    const miniCenter = placement.miniCenter ?? template.miniCenter ?? BLUEPRINT_CONFIG.miniCenter;
+    const miniRadius = placement.miniRadius ?? BLUEPRINT_CONFIG.miniRadius;
+    const targetScale = template.recommendedScale ?? BLUEPRINT_CONFIG.defaultTargetScale;
+
+    const targetCenter = {
+        x: anchor.x + (miniCenter.x - anchor.x) * targetScale,
+        y: anchor.y + (miniCenter.y - anchor.y) * targetScale,
+    };
+    const targetRadius = miniRadius * targetScale;
+
     const toleranceRadius = template.toleranceRadius ?? BLUEPRINT_CONFIG.toleranceRadiusPx;
     const maxToleranceRadius = Math.round(
         toleranceRadius * (BLUEPRINT_CONFIG.excessiveDeviationMultiplier ?? 1.85)
     );
 
+    const rawSections =
+        Array.isArray(template.sections) && template.sections.length > 0
+            ? template.sections
+            : null;
+
+    const sections = rawSections
+        ? rawSections.map((sec, idx) => ({
+              id: sec.id ?? `${template.id}-sec-${idx + 1}`,
+              sectionNumber: sec.sectionNumber ?? idx + 1,
+              title: sec.title ?? `Section ${idx + 1}`,
+              requiredAccuracy: sec.requiredAccuracy ?? template.requiredAccuracy,
+              hazardSpeedScale: sec.hazardSpeedScale ?? 1.0,
+              ...buildGeometryForShapes(
+                  sec.shapes,
+                  miniCenter,
+                  miniRadius,
+                  targetCenter,
+                  targetRadius
+              ),
+          }))
+        : null;
+
+    const activeGeometry = sections
+        ? sections[0]
+        : buildGeometryForShapes(
+              template.shapes,
+              miniCenter,
+              miniRadius,
+              targetCenter,
+              targetRadius
+          );
+
     return {
         id: template.id,
         challengeNumber: template.challengeNumber ?? 1,
+        isFinale: Boolean(template.isFinale),
         title: template.title ?? template.name,
         name: template.name,
         difficulty: template.difficulty ?? 'Easy',
@@ -775,10 +983,12 @@ export function createBlueprintInstance(idOrIndex = 0, placement = {}) {
         miniRadius,
         targetCenter,
         targetRadius,
-        miniPolylines,
-        targetPolylines,
-        targetSegments,
-        targetSamples,
-        targetEndpoints,
+        sections,
+        activeSectionIndex: 0,
+        miniPolylines: activeGeometry.miniPolylines,
+        targetPolylines: activeGeometry.targetPolylines,
+        targetSegments: activeGeometry.targetSegments,
+        targetSamples: activeGeometry.targetSamples,
+        targetEndpoints: activeGeometry.targetEndpoints,
     };
 }

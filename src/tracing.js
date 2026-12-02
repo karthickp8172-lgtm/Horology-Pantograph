@@ -77,6 +77,12 @@ export class TracingEngine {
         this.missingSectionCount = 0;
         this.sectionsTotal = this.blueprint.targetPolylines.length;
         this.sectionsCompleted = 0;
+        this.activeSectionIndex = 0;
+        /** @type {Array<{ id: string, title: string, miniPolylines: Array<object>, targetPolylines: Array<object>, strokes: Array<Array<object>>, pointsCount: number, precisionSum: number, coveredSamples: number, totalSamples: number, offTrackPoints: number, excessiveDeviationCount: number, endpointsScoreSum: number, endpointsTotal: number }>} */
+        this.completedSections = [];
+        this.overallProgressPercent = 0;
+        this.sectionProgressPercent = 0;
+        this.sectionAccuracyPercent = 0;
         this._precisionSum = 0;
         this._accuracyPenalty = 0;
 
@@ -97,7 +103,28 @@ export class TracingEngine {
         this.blueprint = createBlueprintInstance(idOrIndex, { levelNumber });
         this.totalSamples = this.blueprint.targetSamples.length;
         this.sectionsTotal = this.blueprint.targetPolylines.length;
-        this.resetAttempt({ countAsCorrection: false });
+        this.resetAttempt({ countAsCorrection: false, resetAllSections: true });
+    }
+
+    /**
+     * Returns true when a multi-section blueprint (Finale) still has subsequent sections.
+     * @returns {boolean}
+     */
+    hasMoreSections() {
+        return (
+            Array.isArray(this.blueprint.sections) &&
+            this.activeSectionIndex + 1 < this.blueprint.sections.length
+        );
+    }
+
+    /**
+     * Returns active section descriptor for multi-section blueprints, or null.
+     */
+    getActiveSectionMeta() {
+        if (!Array.isArray(this.blueprint.sections)) {
+            return null;
+        }
+        return this.blueprint.sections[this.activeSectionIndex] ?? null;
     }
 
     /**
@@ -120,23 +147,29 @@ export class TracingEngine {
     }
 
     /**
-     * Clears all recorded strokes and restores blueprint coverage to zero.
-     * @param {{ countAsCorrection?: boolean }} [options]
+     * Clears recorded strokes on the active section (and optionally all Finale sections).
+     * @param {{ countAsCorrection?: boolean, resetAllSections?: boolean }} [options]
      */
     resetAttempt(options = {}) {
-        const { countAsCorrection = false } = options;
+        const { countAsCorrection = false, resetAllSections = !countAsCorrection } = options;
         if (countAsCorrection && this.totalUserPoints > 0) {
             this.clearCount += 1;
         } else if (!countAsCorrection) {
             this.clearCount = 0;
+            this._accuracyPenalty = 0;
+        }
+
+        if (resetAllSections && Array.isArray(this.blueprint.sections)) {
+            this.activeSectionIndex = 0;
+            this.completedSections = [];
+            this._applySectionGeometry(0);
         }
 
         this.drawingActive = false;
         this.strokes = [];
         this._activeStroke = null;
-        this.progressPercent = 0;
-        this.accuracyPercent = 0;
-        this.endpointAccuracyPercent = 0;
+        this.sectionProgressPercent = 0;
+        this.sectionAccuracyPercent = 0;
         this.coveredSamples = 0;
         this.offTrackPoints = 0;
         this.excessiveDeviationCount = 0;
@@ -144,7 +177,6 @@ export class TracingEngine {
         this._consecutiveOffTrack = 0;
         this.totalUserPoints = 0;
         this._precisionSum = 0;
-        this._accuracyPenalty = 0;
         this.lastEvaluation = null;
 
         for (const sample of this.blueprint.targetSamples) {
@@ -158,6 +190,65 @@ export class TracingEngine {
         this.sectionsTotal = this.blueprint.targetPolylines.length;
         this._recomputeSectionMetrics();
         this._updateCorrectionCount();
+        this._recomputePercentages();
+    }
+
+    _applySectionGeometry(sectionIndex) {
+        const sections = this.blueprint.sections;
+        if (!Array.isArray(sections) || !sections[sectionIndex]) {
+            return;
+        }
+        const sec = sections[sectionIndex];
+        this.blueprint.activeSectionIndex = sectionIndex;
+        this.blueprint.miniPolylines = sec.miniPolylines;
+        this.blueprint.targetPolylines = sec.targetPolylines;
+        this.blueprint.targetSegments = sec.targetSegments;
+        this.blueprint.targetSamples = sec.targetSamples;
+        this.blueprint.targetEndpoints = sec.targetEndpoints;
+        this.totalSamples = sec.targetSamples.length;
+        this.sectionsTotal = sec.targetPolylines.length;
+    }
+
+    /**
+     * Locks the finished active Finale section and activates the next connected section.
+     * @returns {object | null} Newly activated section metadata, or null if none remain.
+     */
+    advanceToNextSection() {
+        if (!this.hasMoreSections()) {
+            return null;
+        }
+        const currentMeta = this.getActiveSectionMeta();
+        const { tol } = this._getTolerances();
+        const epTol = tol * (BLUEPRINT_CONFIG.endpointToleranceMultiplier ?? 1.25);
+        const endpoints = this.blueprint.targetEndpoints ?? [];
+        let epScoreSum = 0;
+        for (const ep of endpoints) {
+            if (ep.hit) {
+                const tightness = Math.max(0, Math.min(1, 1 - (ep.minDist / Math.max(1, epTol)) * 0.35));
+                epScoreSum += Math.max(0.7, tightness);
+            }
+        }
+
+        this.completedSections.push({
+            id: currentMeta?.id ?? `sec-${this.activeSectionIndex}`,
+            title: currentMeta?.title ?? `Section ${this.activeSectionIndex + 1}`,
+            miniPolylines: this.blueprint.miniPolylines,
+            targetPolylines: this.blueprint.targetPolylines,
+            strokes: this.strokes.map((s) => [...s]),
+            pointsCount: this.totalUserPoints,
+            precisionSum: this._precisionSum,
+            coveredSamples: this.coveredSamples,
+            totalSamples: this.totalSamples,
+            offTrackPoints: this.offTrackPoints,
+            excessiveDeviationCount: this.excessiveDeviationCount,
+            endpointsScoreSum: epScoreSum,
+            endpointsTotal: endpoints.length,
+        });
+
+        this.activeSectionIndex += 1;
+        this._applySectionGeometry(this.activeSectionIndex);
+        this.resetAttempt({ countAsCorrection: false, resetAllSections: false });
+        return this.getActiveSectionMeta();
     }
 
     /**
@@ -245,9 +336,13 @@ export class TracingEngine {
     evaluateAttempt() {
         this._recomputeSectionMetrics();
         this._updateCorrectionCount();
+        this._recomputePercentages();
         const coverage = this.totalSamples > 0 ? this.coveredSamples / this.totalSamples : 0;
         const missingCount = Math.max(0, this.totalSamples - this.coveredSamples);
-        const requiredAcc = this.blueprint.requiredAccuracy;
+        const activeMeta = this.getActiveSectionMeta();
+        const requiredAcc = activeMeta?.requiredAccuracy ?? this.blueprint.requiredAccuracy;
+        const isLastSection = !this.hasMoreSections();
+        const checkAcc = isLastSection ? this.accuracyPercent : this.sectionAccuracyPercent;
 
         let reason = 'complete';
         let passed = true;
@@ -258,20 +353,26 @@ export class TracingEngine {
         } else if (coverage < BLUEPRINT_CONFIG.completionCoverageThreshold) {
             passed = false;
             reason = 'missing_sections';
-        } else if (this.accuracyPercent < requiredAcc) {
+        } else if (checkAcc < requiredAcc) {
             passed = false;
             reason = 'low_accuracy';
         }
+
+        const totalOffTrack =
+            this.completedSections.reduce((acc, s) => acc + s.offTrackPoints, 0) +
+            this.offTrackPoints;
 
         this.lastEvaluation = {
             passed,
             reason,
             progressPercent: this.progressPercent,
             accuracyPercent: this.accuracyPercent,
+            sectionProgressPercent: this.sectionProgressPercent,
+            sectionAccuracyPercent: this.sectionAccuracyPercent,
             endpointAccuracyPercent: this.endpointAccuracyPercent,
             missingCount,
             missingSectionCount: this.missingSectionCount,
-            offTrackCount: this.offTrackPoints,
+            offTrackCount: totalOffTrack,
             excessiveDeviationCount: this.excessiveDeviationCount,
             correctionCount: this.correctionCount,
         };
@@ -279,8 +380,8 @@ export class TracingEngine {
     }
 
     /**
-     * Checks whether live tracing has satisfied the automatic completion condition.
-     * @returns {'PASS' | 'FAIL_LOW_ACCURACY' | null}
+     * Checks whether live tracing has satisfied active section or full completion conditions.
+     * @returns {'PASS' | 'SECTION_COMPLETE' | 'FAIL_LOW_ACCURACY' | null}
      */
     checkProgressOutcome() {
         if (this.totalSamples === 0 || this.totalUserPoints < 2) {
@@ -291,9 +392,13 @@ export class TracingEngine {
             return null;
         }
 
-        if (this.accuracyPercent >= this.blueprint.requiredAccuracy) {
+        const activeMeta = this.getActiveSectionMeta();
+        const requiredAcc = activeMeta?.requiredAccuracy ?? this.blueprint.requiredAccuracy;
+        const accToCheck = this.hasMoreSections() ? this.sectionAccuracyPercent : this.accuracyPercent;
+
+        if (accToCheck >= requiredAcc) {
             this.evaluateAttempt();
-            return 'PASS';
+            return this.hasMoreSections() ? 'SECTION_COMPLETE' : 'PASS';
         }
 
         // Only fail automatically once the user pauses/stops drawing after finishing coverage.
@@ -441,36 +546,59 @@ export class TracingEngine {
     }
 
     _recomputePercentages() {
-        this.progressPercent =
+        const secProg =
             this.totalSamples > 0
                 ? Math.min(100, Math.round((this.coveredSamples / this.totalSamples) * 100))
                 : 0;
+        this.sectionProgressPercent = secProg;
 
-        const rawAcc =
+        const secRawAcc =
             this.totalUserPoints > 0
                 ? Math.round((this._precisionSum / this.totalUserPoints) * 100)
                 : 0;
-
-        this.accuracyPercent =
+        this.sectionAccuracyPercent =
             this.totalUserPoints > 0
-                ? Math.max(0, Math.min(100, rawAcc - this._accuracyPenalty))
+                ? Math.max(0, Math.min(100, secRawAcc - this._accuracyPenalty))
                 : 0;
 
+        if (Array.isArray(this.blueprint.sections) && this.blueprint.sections.length > 0) {
+            const totalSections = this.blueprint.sections.length;
+            const activeFrac = this.totalSamples > 0 ? this.coveredSamples / this.totalSamples : 0;
+            this.overallProgressPercent = Math.min(
+                100,
+                Math.round(((this.completedSections.length + activeFrac) / totalSections) * 100)
+            );
+            this.progressPercent = this.overallProgressPercent;
+
+            const prevPts = this.completedSections.reduce((sum, s) => sum + s.pointsCount, 0);
+            const prevPrec = this.completedSections.reduce((sum, s) => sum + s.precisionSum, 0);
+            const allPts = prevPts + this.totalUserPoints;
+            const allPrec = prevPrec + this._precisionSum;
+            const combinedRaw = allPts > 0 ? Math.round((allPrec / allPts) * 100) : 0;
+            this.accuracyPercent =
+                allPts > 0 ? Math.max(0, Math.min(100, combinedRaw - this._accuracyPenalty)) : 0;
+        } else {
+            this.progressPercent = secProg;
+            this.overallProgressPercent = secProg;
+            this.accuracyPercent = this.sectionAccuracyPercent;
+        }
+
         const endpoints = this.blueprint.targetEndpoints ?? [];
+        const { tol } = this._getTolerances();
+        const epTol = tol * (BLUEPRINT_CONFIG.endpointToleranceMultiplier ?? 1.25);
+        let epScoreSum = this.completedSections.reduce((s, c) => s + c.endpointsScoreSum, 0);
+        let epTotal = this.completedSections.reduce((s, c) => s + c.endpointsTotal, 0);
+
         if (endpoints.length > 0 && this.totalUserPoints > 0) {
-            const { tol } = this._getTolerances();
-            const epTol = tol * (BLUEPRINT_CONFIG.endpointToleranceMultiplier ?? 1.25);
-            let epScoreSum = 0;
+            epTotal += endpoints.length;
             for (const ep of endpoints) {
                 if (ep.hit) {
                     const tightness = Math.max(0, Math.min(1, 1 - (ep.minDist / Math.max(1, epTol)) * 0.35));
                     epScoreSum += Math.max(0.7, tightness);
                 }
             }
-            this.endpointAccuracyPercent = Math.round((epScoreSum / endpoints.length) * 100);
-        } else {
-            this.endpointAccuracyPercent = 0;
         }
+        this.endpointAccuracyPercent = epTotal > 0 ? Math.round((epScoreSum / epTotal) * 100) : 0;
     }
 
     _removeLastIncompleteStroke() {
@@ -533,8 +661,15 @@ export class TracingEngine {
         return {
             blueprint: this.blueprint,
             strokes: this.strokes,
+            completedSections: this.completedSections,
+            activeSectionIndex: this.activeSectionIndex,
+            totalSections: Array.isArray(this.blueprint.sections)
+                ? this.blueprint.sections.length
+                : 1,
             drawingActive: this.drawingActive,
             progressPercent: this.progressPercent,
+            sectionProgressPercent: this.sectionProgressPercent,
+            sectionAccuracyPercent: this.sectionAccuracyPercent,
             accuracyPercent: this.accuracyPercent,
             endpointAccuracyPercent: this.endpointAccuracyPercent,
             coveredSamples: this.coveredSamples,

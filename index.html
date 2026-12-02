@@ -330,6 +330,10 @@
                             <span class="stat-value hud-mono" id="stat-best-accuracy">0%</span>
                         </div>
                         <div class="stat-pill">
+                            <span class="stat-label">Corrections</span>
+                            <span class="stat-value hud-mono" id="stat-corrections">0</span>
+                        </div>
+                        <div class="stat-pill">
                             <span class="stat-label">Time</span>
                             <span class="stat-value hud-mono" id="stat-time">00:00.0</span>
                         </div>
@@ -338,16 +342,24 @@
                     <!-- Score Formula Breakdown (LEVEL_COMPLETE) -->
                     <div class="score-breakdown" id="overlay-score-breakdown" hidden>
                         <div class="breakdown-row">
-                            <span>Accuracy Base</span>
+                            <span>Base Completion</span>
+                            <span class="hud-mono" id="bd-base">+0</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span>Accuracy Bonus</span>
                             <span class="hud-mono" id="bd-accuracy">+0</span>
+                        </div>
+                        <div class="breakdown-row">
+                            <span>Endpoint Precision</span>
+                            <span class="hud-mono" id="bd-endpoint">+0</span>
                         </div>
                         <div class="breakdown-row">
                             <span>Time Bonus</span>
                             <span class="hud-mono" id="bd-time">+0</span>
                         </div>
                         <div class="breakdown-row">
-                            <span>Precision Bonus</span>
-                            <span class="hud-mono" id="bd-precision">+0</span>
+                            <span>Correction Bonus</span>
+                            <span class="hud-mono" id="bd-corrections">+0</span>
                         </div>
                     </div>
 

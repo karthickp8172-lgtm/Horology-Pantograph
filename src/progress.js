@@ -170,7 +170,7 @@ export class ProgressManager {
     }
 
     _initDefaults() {
-        this._unlockedLevels = { 1: true, 2: false, 3: false };
+        this._unlockedLevels = { 1: true, 2: false, 3: false, 4: false };
 
         BLUEPRINT_LIBRARY.forEach((bp, idx) => {
             this._challenges[bp.id] = this._defaultRecord(idx === 0);
@@ -341,7 +341,7 @@ export class ProgressManager {
         const levelSummary = this.getLevelSummary(levelNumber);
         let unlockedNextLevelNumber = null;
 
-        // Unlock Level 2 when Level 1 finishes; unlock Level 3 when Level 2 finishes.
+        // Unlock Level 2 when Level 1 finishes; Level 3 when Level 2 finishes; Level 4 after Level 3 Finale.
         if (levelNumber === 1 && levelSummary.allCompleted && !this._unlockedLevels[2]) {
             this._unlockedLevels[2] = true;
             const firstL2 = LEVEL_2_BLUEPRINTS[0];
@@ -356,6 +356,9 @@ export class ProgressManager {
                 this._challenges[firstL3.id].unlocked = true;
             }
             unlockedNextLevelNumber = 3;
+        } else if (levelNumber === 3 && levelSummary.allCompleted && !this._unlockedLevels[4]) {
+            this._unlockedLevels[4] = true;
+            unlockedNextLevelNumber = 4;
         }
 
         this.save();
@@ -388,6 +391,7 @@ export class ProgressManager {
             if (parsed.unlockedLevels && typeof parsed.unlockedLevels === 'object') {
                 this._unlockedLevels[2] = Boolean(parsed.unlockedLevels[2]);
                 this._unlockedLevels[3] = Boolean(parsed.unlockedLevels[3]);
+                this._unlockedLevels[4] = Boolean(parsed.unlockedLevels[4]);
             }
 
             ALL_CHALLENGES.forEach((bp) => {
@@ -445,6 +449,9 @@ export class ProgressManager {
             }
             if (this._unlockedLevels[3] && LEVEL_3_BLUEPRINTS[0]) {
                 this._challenges[LEVEL_3_BLUEPRINTS[0].id].unlocked = true;
+            }
+            if (this.getLevelSummary(3).allCompleted) {
+                this._unlockedLevels[4] = true;
             }
         } catch {
             // Keep clean defaults if storage is unavailable or invalid.

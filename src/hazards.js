@@ -157,6 +157,8 @@ export class HazardSystem {
         this.levelNumber = 2;
         this.challengeIndex = 0;
         this.elapsedTime = 0;
+        this.obstacleElapsedTime = 0;
+        this.hazardTimeScale = 1.0;
         this.waterCycleTime = 0;
         this._waterProfile = HAZARD_CONFIG.waterCycle;
         this.maxHazardHits = HAZARD_CONFIG.maxHazardHits;
@@ -207,10 +209,16 @@ export class HazardSystem {
             levelNumber === 3 ? HAZARD_CONFIG.level3WaterCycle : HAZARD_CONFIG.waterCycle;
         const coilConfigs =
             levelNumber === 3 ? HAZARD_CONFIG.level3Coils : HAZARD_CONFIG.coils;
-        this.maxHazardHits =
-            levelNumber === 3 ? HAZARD_CONFIG.level3MaxHazardHits : HAZARD_CONFIG.maxHazardHits;
+        const isFinale = levelNumber === 3 && challengeIndex === 3;
+        this.maxHazardHits = isFinale
+            ? (HAZARD_CONFIG.level3FinaleMaxHazardHits ?? 6)
+            : levelNumber === 3
+                ? HAZARD_CONFIG.level3MaxHazardHits
+                : HAZARD_CONFIG.maxHazardHits;
 
         this.elapsedTime = 0;
+        this.obstacleElapsedTime = 0;
+        this.hazardTimeScale = isFinale ? 0.88 : 1.0;
         this.waterCycleTime = 0;
         this.collisionCooldown = 0;
         this.recoveryStunRemaining = 0;
@@ -395,6 +403,8 @@ export class HazardSystem {
         }
 
         this.elapsedTime += dt;
+        const scaledDt = dt * this.hazardTimeScale;
+        this.obstacleElapsedTime += scaledDt;
         this.collisionCooldown = Math.max(0, this.collisionCooldown - dt);
         this.recoveryStunRemaining = Math.max(0, this.recoveryStunRemaining - dt);
         this.shakeRemaining = Math.max(0, this.shakeRemaining - dt);
@@ -402,9 +412,9 @@ export class HazardSystem {
 
         this._updateSparks(dt);
         events.waterWarned = this._updateWaterCycle(dt);
-        events.coilWarned = this._updateCoils(dt);
+        events.coilWarned = this._updateCoils(scaledDt);
 
-        const obsWarning = this._updateObstacles(dt);
+        const obsWarning = this._updateObstacles(scaledDt);
         events.obstacleWarned = obsWarning.warned;
         events.warnedObstacleType = obsWarning.type;
 
@@ -417,6 +427,16 @@ export class HazardSystem {
         }
 
         return events;
+    }
+
+    /**
+     * Dynamically scales obstacle & coil speed between Finale sections cleanly without phase jumps.
+     * @param {number} timeScale
+     */
+    setHazardTimeScale(timeScale = 1.0) {
+        if (Number.isFinite(timeScale)) {
+            this.hazardTimeScale = Math.max(0.6, Math.min(1.5, timeScale));
+        }
     }
 
     /**
@@ -501,9 +521,10 @@ export class HazardSystem {
         }
 
         let anyWarned = false;
-        const activeTime = this.elapsedTime - HAZARD_CONFIG.startupGraceSeconds;
 
         for (const coil of this.coils) {
+            coil.localActiveTime = (coil.localActiveTime ?? 0) + dt;
+            const activeTime = coil.localActiveTime;
             const prevState = coil.state;
             const halfCycle = coil.cycleSeconds * 0.5;
             const localT = (activeTime + coil.initialOffset) % coil.cycleSeconds;
@@ -580,8 +601,9 @@ export class HazardSystem {
             }
 
             obs.activationCountdown = 0;
+            obs.localActiveTime = (obs.localActiveTime ?? 0) + dt;
             const prevState = obs.state;
-            const activeTime = this.elapsedTime - delay;
+            const activeTime = obs.localActiveTime;
             const handler = handlers[obs.type];
             if (handler) {
                 handler(obs, activeTime);

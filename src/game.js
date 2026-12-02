@@ -19,6 +19,7 @@ import { PantographEngine } from './pantograph.js';
 import {
     calculateChallengeScore,
     calculateGearStars,
+    evaluatePerformanceObjectives,
     ProgressManager,
 } from './progress.js';
 import { Renderer } from './renderer.js';
@@ -82,10 +83,12 @@ export class Game {
         this.survivalTimeLimit = null;
         this.lastAwardedStars = 0;
         this.lastScoreBreakdown = null;
+        this.lastPreviousBest = null;
         this.lastUnlockedNextIndex = null;
         this.lastUnlockedLevel2 = false;
         this.lastUnlockedNextLevelNumber = null;
         this.lastLevelAllCompleted = false;
+        this.sectionNotice = null;
 
         this._isRunning = false;
         this._rafId = null;
@@ -230,10 +233,12 @@ export class Game {
         this.session.failureReasonOverride = null;
         this.lastAwardedStars = 0;
         this.lastScoreBreakdown = null;
+        this.lastPreviousBest = null;
         this.lastUnlockedNextIndex = null;
         this.lastUnlockedLevel2 = false;
         this.lastUnlockedNextLevelNumber = null;
         this.lastLevelAllCompleted = false;
+        this.sectionNotice = null;
         this.cameraOffset.x = 0;
         this.cameraOffset.y = 0;
     }
@@ -262,7 +267,9 @@ export class Game {
         this._syncTracingUI();
 
         const outcome = this.tracing.checkProgressOutcome();
-        if (outcome === 'PASS') {
+        if (outcome === 'SECTION_COMPLETE') {
+            this._advanceFinaleSection();
+        } else if (outcome === 'PASS') {
             this._completeBlueprint();
         } else if (outcome === 'FAIL_LOW_ACCURACY') {
             this._failBlueprint();
@@ -274,8 +281,8 @@ export class Game {
             return;
         }
         this._playUiTick();
-        this.tracing.resetAttempt();
-        this.session.progressPercent = 0;
+        this.tracing.resetAttempt({ countAsCorrection: true, resetAllSections: false });
+        this.session.progressPercent = this.tracing.progressPercent;
         this.session.score = 0;
         this._syncTracingUI();
         this._syncOverlayAndHud();
@@ -289,23 +296,54 @@ export class Game {
         this.tracing.setDrawingActive(false);
         const evaluation = this.tracing.evaluateAttempt();
         if (evaluation.passed) {
-            this._completeBlueprint();
+            if (this.tracing.hasMoreSections()) {
+                this._advanceFinaleSection();
+            } else {
+                this._completeBlueprint();
+            }
         } else {
             this._failBlueprint();
         }
     }
 
+    _advanceFinaleSection() {
+        const nextMeta = this.tracing.advanceToNextSection();
+        if (!nextMeta) {
+            this._completeBlueprint();
+            return;
+        }
+        this.hazards.setHazardTimeScale(nextMeta.hazardSpeedScale ?? 1.0);
+        this.soundFeedback.playSectionComplete({
+            muted: this.session.muted,
+            sfxVolume: this.settings.get().sfxVolume,
+        });
+        this.sectionNotice = {
+            title: `${nextMeta.title.toUpperCase()} ENGAGED`,
+            remaining: 2.8,
+            duration: 2.8,
+        };
+        this.session.progressPercent = this.tracing.progressPercent;
+        this._syncTracingUI();
+        this._syncOverlayAndHud();
+    }
+
     _completeBlueprint() {
         this.tracing.setDrawingActive(false);
         this.pantograph.isDragging = false;
+        this.sectionNotice = null;
         this.session.progressPercent = this.tracing.progressPercent;
 
+        const bp = this.tracing.blueprint;
         const rawBreakdown = calculateChallengeScore({
             accuracyPercent: this.tracing.accuracyPercent,
-            requiredAccuracy: this.tracing.blueprint.requiredAccuracy,
+            requiredAccuracy: bp.requiredAccuracy,
             elapsedSeconds: this.session.elapsedSeconds,
-            parTimeSeconds: this.tracing.blueprint.parTimeSeconds,
+            parTimeSeconds: bp.parTimeSeconds,
             offTrackPoints: this.tracing.offTrackPoints,
+            endpointAccuracyPercent: this.tracing.endpointAccuracyPercent,
+            correctionCount: this.tracing.correctionCount,
+            maxCorrections: bp.maxCorrections,
+            completed: true,
         });
         const totalScore = Math.max(0, rawBreakdown.totalScore - this.hazards.scorePenalty);
         const breakdown = { ...rawBreakdown, totalScore };
@@ -314,8 +352,19 @@ export class Game {
 
         this.lastAwardedStars = calculateGearStars(
             this.tracing.accuracyPercent,
-            this.tracing.blueprint.requiredAccuracy
+            bp.requiredAccuracy,
+            this.session.elapsedSeconds,
+            bp.parTimeSeconds
         );
+
+        const objectives = evaluatePerformanceObjectives({
+            accuracyPercent: this.tracing.accuracyPercent,
+            requiredAccuracy: bp.requiredAccuracy,
+            correctionCount: this.tracing.correctionCount,
+            maxCorrections: bp.maxCorrections,
+            elapsedSeconds: this.session.elapsedSeconds,
+            parTimeSeconds: bp.parTimeSeconds,
+        });
 
         const savedResult = this.progress.recordChallengeCompletion({
             levelNumber: this.currentLevelNumber,
@@ -324,11 +373,22 @@ export class Game {
             score: breakdown.totalScore,
             stars: this.lastAwardedStars,
             elapsedSeconds: this.session.elapsedSeconds,
+            correctionCount: this.tracing.correctionCount,
+            endpointAccuracyPercent: this.tracing.endpointAccuracyPercent,
+            objectives,
         });
+        this.lastPreviousBest = savedResult.previousBest ?? null;
         this.lastUnlockedNextIndex = savedResult.unlockedNextIndex;
         this.lastUnlockedLevel2 = savedResult.unlockedLevel2;
         this.lastUnlockedNextLevelNumber = savedResult.unlockedNextLevelNumber ?? null;
         this.lastLevelAllCompleted = savedResult.levelAllCompleted;
+
+        if (bp.isFinale) {
+            this.soundFeedback.playFinaleVictory({
+                muted: this.session.muted,
+                sfxVolume: this.settings.get().sfxVolume,
+            });
+        }
 
         this.state.setState(GameState.LEVEL_COMPLETE);
     }
@@ -489,6 +549,12 @@ export class Game {
         } else if (this.state.is(GameState.PLAYING)) {
             this.clockTime += dt;
             this.session.elapsedSeconds += dt;
+            if (this.sectionNotice) {
+                this.sectionNotice.remaining -= dt;
+                if (this.sectionNotice.remaining <= 0) {
+                    this.sectionNotice = null;
+                }
+            }
 
             if (this.hazards.enabled) {
                 const hazardEvents = this.hazards.update(
@@ -579,6 +645,7 @@ export class Game {
             pantograph: this.pantograph.getRenderState(),
             tracing: this.tracing.getRenderState(),
             hazards: this.hazards.getRenderState(),
+            sectionNotice: this.sectionNotice,
         });
     }
 
@@ -670,6 +737,10 @@ export class Game {
             this._syncTracingUI();
 
             const outcome = this.tracing.checkProgressOutcome();
+            if (outcome === 'SECTION_COMPLETE') {
+                this._advanceFinaleSection();
+                return;
+            }
             if (outcome === 'PASS') {
                 this._completeBlueprint();
                 return;
@@ -893,21 +964,32 @@ export class Game {
         }
         if (objectiveText) {
             const req = this.tracing.blueprint.requiredAccuracy;
+            const activeMeta = this.tracing.getActiveSectionMeta();
+            const prefix = activeMeta
+                ? `[${activeMeta.title} (${this.tracing.activeSectionIndex + 1}/3)] `
+                : '';
+            const secProg = activeMeta ? this.tracing.sectionProgressPercent : prog;
+            const secAcc = activeMeta ? this.tracing.sectionAccuracyPercent : acc;
+
             if (this.tracing.totalUserPoints === 0) {
                 objectiveText.textContent =
-                    `Trace ${this.tracing.blueprint.title} onto the target dial (≥ ${req}% accuracy).`;
+                    `${prefix}Trace onto the target dial (≥ ${req}% accuracy · Overall ${prog}%).`;
+            } else if (this.tracing.excessiveDeviationActive && this.tracing.drawingActive) {
+                objectiveText.textContent =
+                    `${prefix}Off path! Return to the guide (${secProg}% section · ${secAcc}% accuracy).`;
             } else if (this.tracing.drawingActive) {
                 objectiveText.textContent =
-                    `Tracing active — ${prog}% covered (${acc}% accuracy, target ≥ ${req}%).`;
-            } else if (prog >= 88 && acc < req) {
+                    `${prefix}Tracing — ${secProg}% section (${secAcc}% acc · Overall ${prog}%).`;
+            } else if (secProg >= 88 && secAcc < req) {
                 objectiveText.textContent =
-                    `Accuracy ${acc}% is below ${req}% — clear or retry for a cleaner trace.`;
-            } else if (prog >= 88) {
-                objectiveText.textContent =
-                    'Blueprint covered — click Check Trace or press Enter to complete!';
+                    `${prefix}Accuracy ${secAcc}% is below ${req}% — clear or retry section.`;
+            } else if (secProg >= 88) {
+                objectiveText.textContent = activeMeta && this.tracing.hasMoreSections()
+                    ? `${prefix}Section covered — press Enter to lock & advance!`
+                    : 'Blueprint covered — click Check Trace or press Enter to complete!';
             } else {
                 objectiveText.textContent =
-                    `Repositioning (${prog}% traced, ${acc}% accuracy) — press Space to draw.`;
+                    `${prefix}Repositioning (${secProg}% section, ${secAcc}% acc) — press Space to draw.`;
             }
         }
     }
@@ -1093,11 +1175,14 @@ export class Game {
             statAccuracy,
             statScore,
             statBestAccuracy,
+            statCorrections,
             statTime,
             scoreBreakdown,
+            bdBase,
             bdAccuracy,
+            bdEndpoint,
             bdTime,
-            bdPrecision,
+            bdCorrections,
             unlockBanner,
             primaryActionBtn,
             replayActionBtn,
@@ -1127,8 +1212,10 @@ export class Game {
         const levelList = getBlueprintsForLevel(this.currentLevelNumber);
 
         if (hudLevelLabel) {
-            hudLevelLabel.textContent =
-                `Level ${levelCfg.number} · Ch.${this.tracing.blueprint.challengeNumber} (${this.tracing.blueprint.difficulty})`;
+            const activeMeta = this.tracing.getActiveSectionMeta();
+            hudLevelLabel.textContent = activeMeta
+                ? `Level ${levelCfg.number} Finale · Sec ${this.tracing.activeSectionIndex + 1}/3`
+                : `Level ${levelCfg.number} · Ch.${this.tracing.blueprint.challengeNumber} (${this.tracing.blueprint.difficulty})`;
         }
         if (levelName) {
             levelName.textContent = this.session.levelName;
@@ -1175,13 +1262,20 @@ export class Game {
             if (isIntro) {
                 const items = overlayIntroList.querySelectorAll('li');
                 if (items.length >= 3) {
-                    if (this.currentLevelNumber === 3) {
+                    if (this.currentLevelNumber === 3 && bp.isFinale) {
+                        items[0].innerHTML =
+                            'Trace all <strong>3 connected sections</strong> sequentially: <em>Outer Gear Assembly → Central Clockwork Pattern → Master Coilworks Emblem</em>.';
+                        items[1].innerHTML =
+                            'Hazard speed escalates with each completed section — watch warning beacons and avoid collisions.';
+                        items[2].innerHTML =
+                            `Stars: <strong>1★ ≥${bp.requiredAccuracy}%</strong> · <strong>2★ ≥90%</strong> · <strong>3★ ≥97% within ${bp.parTimeSeconds}s</strong>.`;
+                    } else if (this.currentLevelNumber === 3) {
                         items[0].innerHTML =
                             'Steer the <strong>4-node compound pantograph</strong> with mouse drag or <strong>Arrow / WASD</strong>; glowing bronze joints show active alignment.';
                         items[1].innerHTML =
-                            'Anticipate faster <strong>mainspring coils</strong> and shifting water tides while using the extended four-stage reach.';
+                            'Watch flashing beacons on moving gears, brass blocks, hammers, and clockwork arms before their dangerous sweep.';
                         items[2].innerHTML =
-                            `Press <strong>Space</strong> to trace cleanly and achieve <strong>${bp.requiredAccuracy}% accuracy</strong> across the Coilworks plate.`;
+                            `Reach <strong>≥${bp.requiredAccuracy}%</strong> (2★ ≥90% · 3★ ≥97% within ${bp.parTimeSeconds}s) to master the plate.`;
                     } else if (this.currentLevelNumber === 2) {
                         items[0].innerHTML =
                             'Operate the <strong>3-node compound pantograph</strong> using mouse drag or <strong>Arrow / WASD</strong> keys.';
@@ -1204,16 +1298,27 @@ export class Game {
             overlayStats.hidden = !(isComplete || isFailed);
             if (statAccuracy) statAccuracy.textContent = `${this.tracing.accuracyPercent}%`;
             if (statScore) statScore.textContent = String(this.session.score);
-            if (statBestAccuracy) statBestAccuracy.textContent = `${savedRecord.bestAccuracy}%`;
+            if (statBestAccuracy) {
+                const prevBest = this.lastPreviousBest;
+                statBestAccuracy.textContent =
+                    isComplete && prevBest && prevBest.completed
+                        ? `${prevBest.bestAccuracy}% (${prevBest.bestScore})`
+                        : `${savedRecord.bestAccuracy}%`;
+            }
+            if (statCorrections) statCorrections.textContent = String(this.tracing.correctionCount);
             if (statTime) statTime.textContent = formatTimer(this.session.elapsedSeconds);
         }
         if (scoreBreakdown) {
             const showBreakdown = isComplete && Boolean(this.lastScoreBreakdown);
             scoreBreakdown.hidden = !showBreakdown;
             if (showBreakdown && this.lastScoreBreakdown) {
-                if (bdAccuracy) bdAccuracy.textContent = `+${this.lastScoreBreakdown.accuracyScore}`;
-                if (bdTime) bdTime.textContent = `+${this.lastScoreBreakdown.timeBonus}`;
-                if (bdPrecision) bdPrecision.textContent = `+${this.lastScoreBreakdown.precisionBonus}`;
+                if (bdBase) bdBase.textContent = `+${this.lastScoreBreakdown.baseScore ?? 250}`;
+                if (bdAccuracy) {
+                    bdAccuracy.textContent = `+${this.lastScoreBreakdown.accuracyBonus ?? this.lastScoreBreakdown.accuracyScore ?? 0}`;
+                }
+                if (bdEndpoint) bdEndpoint.textContent = `+${this.lastScoreBreakdown.endpointBonus ?? 0}`;
+                if (bdTime) bdTime.textContent = `+${this.lastScoreBreakdown.timeBonus ?? 0}`;
+                if (bdCorrections) bdCorrections.textContent = `+${this.lastScoreBreakdown.correctionBonus ?? 0}`;
             }
         }
         if (unlockBanner) {
@@ -1224,7 +1329,10 @@ export class Game {
                 (this.lastUnlockedNextIndex !== null || unlockedLevelNum !== null);
             unlockBanner.hidden = !hasUnlock;
             if (hasUnlock) {
-                if (unlockedLevelNum === 3) {
+                if (unlockedLevelNum === 4) {
+                    unlockBanner.textContent =
+                        'Unlocked: Level 4 — Master Coilworks Finale Conquered!';
+                } else if (unlockedLevelNum === 3) {
                     unlockBanner.textContent =
                         'Unlocked: Level 3 — The Coilworks Labyrinth!';
                 } else if (unlockedLevelNum === 2) {
@@ -1242,10 +1350,10 @@ export class Game {
         const levelSummary = this.progress.getLevelSummary(this.currentLevelNumber);
 
         let completeTitle = 'CHALLENGE COMPLETE';
-        let completeSubtitle = `Earned ${this.lastAwardedStars} of 3 Mechanical Gears!`;
-        let completePrimaryText = hasNextChallenge ? 'Next Challenge' : 'View Challenges';
+        let completeSubtitle = `Earned ${this.lastAwardedStars} of 3 Mechanical Gears (1★ Complete · 2★ ≥90% · 3★ ≥97% in ${bp.parTimeSeconds}s).`;
+        let completePrimaryText = hasNextChallenge ? 'Next Challenge' : 'Continue';
 
-        if (isComplete && !hasNextChallenge && this.lastLevelAllCompleted) {
+        if (isComplete && !hasNextChallenge && (this.lastLevelAllCompleted || bp.isFinale)) {
             if (this.currentLevelNumber === 1) {
                 completeTitle = 'LEVEL 1 COMPLETE';
                 completeSubtitle =
@@ -1257,12 +1365,12 @@ export class Game {
                     `The Rising Chamber synchronized! (${levelSummary.totalStars}/${levelSummary.maxStars} Gears · Score ${levelSummary.totalScore})`;
                 completePrimaryText = this.progress.isLevelUnlocked(3)
                     ? 'Enter Level 3'
-                    : 'View Challenges';
+                    : 'Continue';
             } else if (this.currentLevelNumber === 3) {
-                completeTitle = 'LEVEL 3 COMPLETE';
+                completeTitle = 'LEVEL 3 COMPLETE — COILWORKS MASTERED';
                 completeSubtitle =
-                    `The Coilworks Labyrinth mastered! (${levelSummary.totalStars}/${levelSummary.maxStars} Gears · Score ${levelSummary.totalScore})`;
-                completePrimaryText = 'View Challenges';
+                    `Master Coilworks Blueprint complete! ${this.lastAwardedStars}/3 Stars · Level Total: ${levelSummary.totalStars}/${levelSummary.maxStars} Stars · Score ${levelSummary.totalScore}`;
+                completePrimaryText = 'Continue';
             }
         }
 
