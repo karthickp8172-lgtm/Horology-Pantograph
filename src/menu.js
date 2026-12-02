@@ -80,12 +80,22 @@ export class MenuController {
         );
         this._level2LockBadge = this.menuLayer.querySelector('#level-2-lock-badge');
 
+        this._level3Card = this.menuLayer.querySelector('#level-3-card');
+        this._level3ProgressSummary = this.menuLayer.querySelector('#level-3-progress-summary');
+        this._level3PlayBtn = /** @type {HTMLButtonElement | null} */ (
+            this.menuLayer.querySelector('#level-select-play-3')
+        );
+        this._level3LockBadge = this.menuLayer.querySelector('#level-3-lock-badge');
+
         this._challengesEyebrow = this.menuLayer.querySelector('#challenges-level-eyebrow');
         this._tabLevel1 = /** @type {HTMLButtonElement | null} */ (
             this.menuLayer.querySelector('#tab-level-1')
         );
         this._tabLevel2 = /** @type {HTMLButtonElement | null} */ (
             this.menuLayer.querySelector('#tab-level-2')
+        );
+        this._tabLevel3 = /** @type {HTMLButtonElement | null} */ (
+            this.menuLayer.querySelector('#tab-level-3')
         );
         this._challengeCardsList = this.menuLayer.querySelector('#challenge-cards-list');
         this._summaryCompleted = this.menuLayer.querySelector('#summary-completed');
@@ -257,6 +267,7 @@ export class MenuController {
         const list = getBlueprintsForLevel(this.activeLevelNumber);
         const summary = this.progress.getLevelSummary(this.activeLevelNumber);
         const level2Unlocked = this.progress.isLevelUnlocked(2);
+        const level3Unlocked = this.progress.isLevelUnlocked(3);
 
         if (this._challengesEyebrow) {
             this._challengesEyebrow.textContent = `${levelCfg.name} · ${levelCfg.difficulty}`;
@@ -268,8 +279,15 @@ export class MenuController {
             this._tabLevel2.disabled = !level2Unlocked;
             this._tabLevel2.classList.toggle('is-active', this.activeLevelNumber === 2);
             this._tabLevel2.textContent = level2Unlocked
-                ? 'Level 2 · The Rising Chamber'
+                ? 'Level 2 · Rising Chamber'
                 : 'Level 2 (Locked)';
+        }
+        if (this._tabLevel3) {
+            this._tabLevel3.disabled = !level3Unlocked;
+            this._tabLevel3.classList.toggle('is-active', this.activeLevelNumber === 3);
+            this._tabLevel3.textContent = level3Unlocked
+                ? 'Level 3 · Coilworks'
+                : 'Level 3 (Locked)';
         }
 
         if (this._summaryCompleted) {
@@ -405,6 +423,31 @@ export class MenuController {
             } else {
                 this._level2ProgressSummary.textContent =
                     'Operate the 3-node pantograph across 3 underground chamber blueprints.';
+            }
+        }
+
+        const l3 = this.progress.getLevelSummary(3);
+        if (this._level3Card) {
+            this._level3Card.classList.toggle('level-card-ready', l3.unlocked);
+            this._level3Card.classList.toggle('level-card-locked', !l3.unlocked);
+            this._level3Card.setAttribute('aria-disabled', String(!l3.unlocked));
+        }
+        if (this._level3PlayBtn) {
+            this._level3PlayBtn.hidden = !l3.unlocked;
+        }
+        if (this._level3LockBadge) {
+            this._level3LockBadge.hidden = l3.unlocked;
+        }
+        if (this._level3ProgressSummary) {
+            if (!l3.unlocked) {
+                this._level3ProgressSummary.textContent =
+                    'Complete all 3 Level 2 challenges to unlock.';
+            } else if (l3.completedCount > 0) {
+                this._level3ProgressSummary.textContent =
+                    `Completed: ${l3.completedCount}/${l3.totalChallenges} · Stars: ${l3.totalStars}/${l3.maxStars} · Score: ${l3.totalScore}`;
+            } else {
+                this._level3ProgressSummary.textContent =
+                    'Operate the extended 4-node mechanism inside the Coilworks Labyrinth.';
             }
         }
     }

@@ -1,7 +1,16 @@
-import { getBlueprintsForLevel, LEVEL_2_BLUEPRINTS, BLUEPRINT_LIBRARY } from './blueprint.js';
+import {
+    BLUEPRINT_LIBRARY,
+    getBlueprintsForLevel,
+    LEVEL_2_BLUEPRINTS,
+    LEVEL_3_BLUEPRINTS,
+} from './blueprint.js';
 import { PROGRESS_CONFIG } from './config.js';
 
-const ALL_CHALLENGES = [...BLUEPRINT_LIBRARY, ...LEVEL_2_BLUEPRINTS];
+const ALL_CHALLENGES = [
+    ...BLUEPRINT_LIBRARY,
+    ...LEVEL_2_BLUEPRINTS,
+    ...LEVEL_3_BLUEPRINTS,
+];
 
 /**
  * Computes mechanical gear stars (1–3) relative to a challenge's required accuracy.
@@ -75,7 +84,7 @@ export class ProgressManager {
     }
 
     _initDefaults() {
-        this._unlockedLevels = { 1: true, 2: false };
+        this._unlockedLevels = { 1: true, 2: false, 3: false };
 
         BLUEPRINT_LIBRARY.forEach((bp, idx) => {
             this._challenges[bp.id] = {
@@ -88,7 +97,7 @@ export class ProgressManager {
             };
         });
 
-        LEVEL_2_BLUEPRINTS.forEach((bp) => {
+        [...LEVEL_2_BLUEPRINTS, ...LEVEL_3_BLUEPRINTS].forEach((bp) => {
             this._challenges[bp.id] = {
                 unlocked: false,
                 completed: false,
@@ -238,23 +247,31 @@ export class ProgressManager {
         }
 
         const levelSummary = this.getLevelSummary(levelNumber);
-        let unlockedLevel2 = false;
+        let unlockedNextLevelNumber = null;
 
-        // Unlock Level 2 (and its first challenge) once all Level 1 challenges are completed.
+        // Unlock Level 2 when Level 1 finishes; unlock Level 3 when Level 2 finishes.
         if (levelNumber === 1 && levelSummary.allCompleted && !this._unlockedLevels[2]) {
             this._unlockedLevels[2] = true;
             const firstL2 = LEVEL_2_BLUEPRINTS[0];
             if (firstL2 && this._challenges[firstL2.id]) {
                 this._challenges[firstL2.id].unlocked = true;
             }
-            unlockedLevel2 = true;
+            unlockedNextLevelNumber = 2;
+        } else if (levelNumber === 2 && levelSummary.allCompleted && !this._unlockedLevels[3]) {
+            this._unlockedLevels[3] = true;
+            const firstL3 = LEVEL_3_BLUEPRINTS[0];
+            if (firstL3 && this._challenges[firstL3.id]) {
+                this._challenges[firstL3.id].unlocked = true;
+            }
+            unlockedNextLevelNumber = 3;
         }
 
         this.save();
         return {
             record: this.getChallengeProgress(bp.id),
             unlockedNextIndex,
-            unlockedLevel2,
+            unlockedLevel2: unlockedNextLevelNumber === 2,
+            unlockedNextLevelNumber,
             levelAllCompleted: levelSummary.allCompleted,
         };
     }
@@ -277,6 +294,7 @@ export class ProgressManager {
 
             if (parsed.unlockedLevels && typeof parsed.unlockedLevels === 'object') {
                 this._unlockedLevels[2] = Boolean(parsed.unlockedLevels[2]);
+                this._unlockedLevels[3] = Boolean(parsed.unlockedLevels[3]);
             }
 
             ALL_CHALLENGES.forEach((bp) => {
@@ -304,13 +322,18 @@ export class ProgressManager {
                 }
             });
 
-            // Reconcile Level 2 unlock if all Level 1 challenges are already completed.
-            const l1Summary = this.getLevelSummary(1);
-            if (l1Summary.allCompleted) {
+            // Reconcile sequential level unlocks when prior challenges are already completed.
+            if (this.getLevelSummary(1).allCompleted) {
                 this._unlockedLevels[2] = true;
             }
             if (this._unlockedLevels[2] && LEVEL_2_BLUEPRINTS[0]) {
                 this._challenges[LEVEL_2_BLUEPRINTS[0].id].unlocked = true;
+            }
+            if (this.getLevelSummary(2).allCompleted) {
+                this._unlockedLevels[3] = true;
+            }
+            if (this._unlockedLevels[3] && LEVEL_3_BLUEPRINTS[0]) {
+                this._challenges[LEVEL_3_BLUEPRINTS[0].id].unlocked = true;
             }
         } catch {
             // Keep clean defaults if storage is unavailable or invalid.

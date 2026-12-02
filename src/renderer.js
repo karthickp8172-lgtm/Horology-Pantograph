@@ -31,6 +31,7 @@ export class Renderer {
 
         this._staticLayer = null;
         this._risingChamberStaticLayer = null;
+        this._coilworksStaticLayer = null;
         this._motes = this._createDustMotes(26);
         this.resize();
     }
@@ -139,7 +140,9 @@ export class Renderer {
             offsetY + shake.y * scale
         );
 
-        if (viewState.theme === 'rising_chamber') {
+        if (viewState.theme === 'coilworks_labyrinth') {
+            this._renderCoilworksLabyrinthEnvironment(ctx, viewState);
+        } else if (viewState.theme === 'rising_chamber') {
             this._renderRisingChamberEnvironment(ctx, viewState);
         } else {
             this._renderPocketwatchEnvironment(ctx, viewState);
@@ -566,6 +569,159 @@ export class Renderer {
         waterGlow.addColorStop(1, `rgba(72, 180, 200, ${waterAlpha})`);
         ctx.fillStyle = waterGlow;
         ctx.fillRect(0, 520, this.logicalWidth, 200);
+    }
+
+    /**
+     * Renders the Phase 09 Coilworks Labyrinth manufacturing chamber:
+     * large rotating gear assemblies, brass mechanical bridges, vertical clockwork
+     * towers, decorative industrial pipes, moving background pistons, and lighting.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} viewState
+     */
+    _renderCoilworksLabyrinthEnvironment(ctx, viewState) {
+        const staticLayer = this._getCoilworksStaticLayer();
+
+        ctx.save();
+        ctx.translate(viewState.cameraOffset.x, viewState.cameraOffset.y);
+        ctx.drawImage(staticLayer, 0, 0);
+
+        // Moving background reciprocating machinery (vertical pistons & crossheads)
+        const pistons = [
+            { x: 310, phase: 0.0 },
+            { x: 525, phase: 2.1 },
+            { x: 985, phase: 1.05 },
+        ];
+        for (const p of pistons) {
+            const stroke = Math.sin(viewState.clockTime * 1.45 + p.phase) * 28;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(204, 154, 78, 0.38)';
+            ctx.lineWidth = 7;
+            ctx.beginPath();
+            ctx.moveTo(p.x, 96);
+            ctx.lineTo(p.x, 225 + stroke);
+            ctx.stroke();
+
+            ctx.fillStyle = '#6c4921';
+            ctx.strokeStyle = 'rgba(248, 223, 156, 0.35)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.roundRect(p.x - 16, 215 + stroke, 32, 24, 4);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // Large interlocking gear assemblies
+        const assemblyGears = [
+            { x: 205, y: 235, outerRadius: 118, innerRadius: 26, teeth: 32, toothDepth: 10, spokes: 6, speed: 0.13, tone: 'bronze' },
+            { x: 375, y: 270, outerRadius: 72, innerRadius: 18, teeth: 20, toothDepth: 8, spokes: 5, speed: -0.21, tone: 'brass' },
+            { x: 782, y: 315, outerRadius: 175, innerRadius: 36, teeth: 46, toothDepth: 12, spokes: 8, speed: 0.08, tone: 'bronze' },
+            { x: 985, y: 265, outerRadius: 92, innerRadius: 22, teeth: 24, toothDepth: 9, spokes: 6, speed: -0.15, tone: 'copper' },
+            { x: 645, y: 475, outerRadius: 98, innerRadius: 24, teeth: 26, toothDepth: 9, spokes: 5, speed: -0.14, tone: 'gold' },
+        ];
+        for (const gear of assemblyGears) {
+            this._drawGear(ctx, gear, viewState.clockTime * gear.speed);
+        }
+
+        // Horizontal brass mechanical bridge girders spanning the labyrinth
+        const bridgeGrad = ctx.createLinearGradient(0, 146, 0, 168);
+        bridgeGrad.addColorStop(0, '#a87b39');
+        bridgeGrad.addColorStop(0.5, '#6a491c');
+        bridgeGrad.addColorStop(1, '#2b1b0c');
+        ctx.fillStyle = bridgeGrad;
+        ctx.fillRect(108, 148, this.logicalWidth - 216, 18);
+        ctx.strokeStyle = 'rgba(248, 223, 156, 0.28)';
+        ctx.strokeRect(108, 148, this.logicalWidth - 216, 18);
+
+        // Reuse shared chamber structures, platforms, and interactive lower levers
+        this._drawChamberStructures(ctx, viewState.ambientTime, viewState.hazards);
+        ctx.restore();
+
+        this._drawChamberAtmosphere(ctx, viewState.ambientTime, viewState.hazards);
+        this._drawDustMotes(ctx, viewState.ambientTime);
+        this._drawVignette(ctx);
+    }
+
+    _getCoilworksStaticLayer() {
+        if (this._coilworksStaticLayer) {
+            return this._coilworksStaticLayer;
+        }
+        const offscreen = document.createElement('canvas');
+        offscreen.width = this.logicalWidth;
+        offscreen.height = this.logicalHeight;
+        const ctx = offscreen.getContext('2d');
+        if (!ctx) {
+            return offscreen;
+        }
+
+        const w = this.logicalWidth;
+        const h = this.logicalHeight;
+        const bgGrad = ctx.createRadialGradient(740, 320, 80, 640, 360, 740);
+        bgGrad.addColorStop(0, '#22170e');
+        bgGrad.addColorStop(0.55, '#130e0b');
+        bgGrad.addColorStop(1, '#09090d');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Industrial drafting grid
+        ctx.strokeStyle = 'rgba(229, 190, 107, 0.05)';
+        ctx.lineWidth = 1;
+        for (let x = 48; x < w; x += 48) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, h);
+            ctx.stroke();
+        }
+        for (let y = 48; y < h; y += 48) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+        }
+
+        // Decorative copper/brass industrial pipes along upper & side walls
+        const drawPipe = (x1, y1, x2, y2, thickness) => {
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#4c2b16';
+            ctx.lineWidth = thickness + 4;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#9a5b32';
+            ctx.lineWidth = thickness;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(248, 223, 156, 0.32)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1 - thickness * 0.25);
+            ctx.lineTo(x2, y2 - thickness * 0.25);
+            ctx.stroke();
+            ctx.restore();
+        };
+
+        drawPipe(108, 104, 1172, 104, 14);
+        drawPipe(148, 104, 148, 500, 12);
+        drawPipe(1132, 104, 1132, 500, 12);
+
+        // Vertical clockwork structural columns
+        for (const cx of [540, 1015]) {
+            const colGrad = ctx.createLinearGradient(cx - 12, 0, cx + 12, 0);
+            colGrad.addColorStop(0, '#2a1c10');
+            colGrad.addColorStop(0.5, '#593d20');
+            colGrad.addColorStop(1, '#1d130a');
+            ctx.fillStyle = colGrad;
+            ctx.fillRect(cx - 10, 104, 20, 420);
+        }
+
+        this._coilworksStaticLayer = offscreen;
+        return offscreen;
     }
 
     /**
@@ -1735,21 +1891,31 @@ export class Renderer {
      * @param {boolean} isElbow
      */
     _drawPantographPivot(ctx, joint, isElbow) {
+        const isActive = joint.active !== false;
         const radius = isElbow ? 10 : 7.5;
         ctx.save();
         ctx.translate(joint.x, joint.y);
 
-        // Brass collar
-        ctx.fillStyle = PALETTE.brassBright;
-        ctx.strokeStyle = '#3b260d';
+        // Active elbows emit a subtle warm highlight ring; passive guide collars stay muted
+        if (isActive && isElbow) {
+            ctx.strokeStyle = 'rgba(248, 223, 156, 0.45)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(0, 0, radius + 3.5, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        // Brass collar (bright when active, subdued bronze when passive/inactive)
+        ctx.fillStyle = isActive ? PALETTE.brassBright : '#7a5e3b';
+        ctx.strokeStyle = isActive ? '#3b260d' : '#261a0c';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.arc(0, 0, radius, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
-        // Blued steel center pin
-        ctx.fillStyle = PALETTE.bluedSteel;
+        // Blued steel center pin (matte dark when inactive)
+        ctx.fillStyle = isActive ? PALETTE.bluedSteel : '#334354';
         ctx.beginPath();
         ctx.arc(0, 0, radius * 0.52, 0, Math.PI * 2);
         ctx.fill();
@@ -1765,15 +1931,24 @@ export class Renderer {
     }
 
     /**
-     * Renders the central articulated relay hub on the 3-node pantograph.
+     * Renders an articulated relay hub on the 3-node and 4-node pantographs.
      * @param {CanvasRenderingContext2D} ctx
-     * @param {{ x: number, y: number }} joint
+     * @param {{ x: number, y: number, active?: boolean }} joint
      */
     _drawPantographRelay(ctx, joint) {
+        const isActive = joint.active !== false;
         ctx.save();
         ctx.translate(joint.x, joint.y);
 
-        ctx.fillStyle = PALETTE.goldHighlight;
+        if (isActive) {
+            ctx.strokeStyle = 'rgba(123, 224, 160, 0.55)';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(0, 0, 15.5, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        ctx.fillStyle = isActive ? PALETTE.goldHighlight : '#7a5e3b';
         ctx.strokeStyle = '#3b260d';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -1781,15 +1956,17 @@ export class Renderer {
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = PALETTE.rubyCore;
+        ctx.fillStyle = isActive ? PALETTE.rubyCore : '#4a2b31';
         ctx.beginPath();
         ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = PALETTE.rubyGlow;
-        ctx.beginPath();
-        ctx.arc(-1.5, -1.5, 1.8, 0, Math.PI * 2);
-        ctx.fill();
+        if (isActive) {
+            ctx.fillStyle = PALETTE.rubyGlow;
+            ctx.beginPath();
+            ctx.arc(-1.5, -1.5, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+        }
 
         ctx.restore();
     }

@@ -52,6 +52,19 @@ export const LEVEL_2_CONFIG = Object.freeze({
     survivalTimeSeconds: Object.freeze([105, 115, 125]),
 });
 
+export const LEVEL_3_CONFIG = Object.freeze({
+    id: 'level-3-the-coilworks-labyrinth',
+    number: 3,
+    name: 'Level 3 — The Coilworks Labyrinth',
+    shortName: 'The Coilworks Labyrinth',
+    difficulty: 'Medium-Hard',
+    theme: 'coilworks_labyrinth',
+    nodeCount: 4,
+    requiredAccuracy: 84,
+    totalChallenges: 3,
+    survivalTimeSeconds: Object.freeze([115, 125, 135]),
+});
+
 export const HAZARD_CONFIG = Object.freeze({
     startupGraceSeconds: 3.0,
     waterCycle: Object.freeze({
@@ -63,6 +76,17 @@ export const HAZARD_CONFIG = Object.freeze({
         recedingDuration: 1.0,
         lowWaterY: 636,
         highWaterY: 548,
+        leverSubmergeY: 604,
+    }),
+    level3WaterCycle: Object.freeze({
+        periodSeconds: 8.5,
+        safeDuration: 3.0,
+        warningDuration: 1.8,
+        risingDuration: 1.3,
+        highWaterDuration: 1.5,
+        recedingDuration: 0.9,
+        lowWaterY: 636,
+        highWaterY: 536,
         leverSubmergeY: 604,
     }),
     levers: Object.freeze([
@@ -103,6 +127,48 @@ export const HAZARD_CONFIG = Object.freeze({
             initialOffset: 4.5,
         },
     ]),
+    level3Coils: Object.freeze([
+        {
+            id: 'coil-l3-bridge-top',
+            start: { x: 925, y: 215 },
+            end: { x: 605, y: 215 },
+            radius: 21,
+            dangerRadius: 26,
+            cycleSeconds: 5.4,
+            warningDuration: 1.0,
+            initialOffset: 0.0,
+        },
+        {
+            id: 'coil-l3-bridge-bottom',
+            start: { x: 930, y: 410 },
+            end: { x: 615, y: 410 },
+            radius: 21,
+            dangerRadius: 26,
+            cycleSeconds: 6.0,
+            warningDuration: 1.0,
+            initialOffset: 2.1,
+        },
+        {
+            id: 'coil-l3-vertical-east',
+            start: { x: 885, y: 195 },
+            end: { x: 885, y: 430 },
+            radius: 20,
+            dangerRadius: 25,
+            cycleSeconds: 6.6,
+            warningDuration: 1.0,
+            initialOffset: 3.4,
+        },
+        {
+            id: 'coil-l3-diagonal-mid',
+            start: { x: 660, y: 205 },
+            end: { x: 895, y: 415 },
+            radius: 19,
+            dangerRadius: 24,
+            cycleSeconds: 7.2,
+            warningDuration: 1.0,
+            initialOffset: 1.2,
+        },
+    ]),
     collisionCooldownSeconds: 2.2,
     recoveryStunSeconds: 0.85,
     maxHazardHits: 4,
@@ -115,6 +181,7 @@ export const HAZARD_CONFIG = Object.freeze({
 export const LEVELS_REGISTRY = Object.freeze({
     1: LEVEL_1_CONFIG,
     2: LEVEL_2_CONFIG,
+    3: LEVEL_3_CONFIG,
 });
 
 export const SETTINGS_CONFIG = Object.freeze({

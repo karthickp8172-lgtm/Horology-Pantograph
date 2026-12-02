@@ -345,9 +345,139 @@ export const LEVEL_2_BLUEPRINTS = Object.freeze([
     },
 ]);
 
+/**
+ * Three advanced Level 3 challenges engineered for the 4-node pantograph
+ * at 2.50x extension inside The Coilworks Labyrinth.
+ */
+export const LEVEL_3_BLUEPRINTS = Object.freeze([
+    {
+        id: 'level-3-ch-1',
+        levelNumber: 3,
+        challengeNumber: 1,
+        title: 'The Gear Bridge',
+        name: 'Level 3 · Ch. 1 — The Gear Bridge',
+        difficulty: 'Medium-Hard',
+        description: 'Trace interconnected gear outlines spanning the coilworks bridge.',
+        recommendedScale: 2.5,
+        miniCenter: { x: 445, y: 405 },
+        requiredAccuracy: 84,
+        toleranceRadius: 16,
+        parTimeSeconds: 60,
+        shapes: [
+            {
+                type: 'polygon',
+                points: buildGearPolygon(-0.46, 0, 0.44, 0.31, 7),
+            },
+            {
+                type: 'polygon',
+                points: buildGearPolygon(0.46, 0, 0.44, 0.31, 7),
+            },
+            {
+                type: 'line',
+                from: { x: -0.46, y: -0.44 },
+                to: { x: 0.46, y: -0.44 },
+            },
+            {
+                type: 'line',
+                from: { x: -0.46, y: 0.44 },
+                to: { x: 0.46, y: 0.44 },
+            },
+        ],
+    },
+    {
+        id: 'level-3-ch-2',
+        levelNumber: 3,
+        challengeNumber: 2,
+        title: 'The Mechanical Compass',
+        name: 'Level 3 · Ch. 2 — The Mechanical Compass',
+        difficulty: 'Hard',
+        description: 'Trace precise compass angles and sweeping calibrated arcs.',
+        recommendedScale: 2.5,
+        miniCenter: { x: 445, y: 405 },
+        requiredAccuracy: 86,
+        toleranceRadius: 15,
+        parTimeSeconds: 65,
+        shapes: [
+            {
+                type: 'arc',
+                cx: 0,
+                cy: 0,
+                r: 0.88,
+                startAngle: Math.PI * 0.2,
+                endAngle: Math.PI * 1.8,
+                segments: 30,
+            },
+            {
+                type: 'arc',
+                cx: 0,
+                cy: 0,
+                r: 0.48,
+                startAngle: -Math.PI * 0.75,
+                endAngle: Math.PI * 0.75,
+                segments: 22,
+            },
+            {
+                type: 'polygon',
+                points: [
+                    { x: 0, y: -0.92 },
+                    { x: 0.2, y: -0.14 },
+                    { x: 0.84, y: 0 },
+                    { x: 0.2, y: 0.14 },
+                    { x: 0, y: 0.92 },
+                    { x: -0.2, y: 0.14 },
+                    { x: -0.84, y: 0 },
+                    { x: -0.2, y: -0.14 },
+                ],
+            },
+        ],
+    },
+    {
+        id: 'level-3-ch-3',
+        levelNumber: 3,
+        challengeNumber: 3,
+        title: 'The Coilworks Emblem',
+        name: 'Level 3 · Ch. 3 — The Coilworks Emblem',
+        difficulty: 'Expert',
+        description: 'Trace a complex multi-section horological crest.',
+        recommendedScale: 2.5,
+        miniCenter: { x: 445, y: 405 },
+        requiredAccuracy: 88,
+        toleranceRadius: 14,
+        parTimeSeconds: 75,
+        shapes: [
+            {
+                type: 'polygon',
+                points: [
+                    { x: 0, y: -0.9 },
+                    { x: 0.78, y: -0.45 },
+                    { x: 0.78, y: 0.45 },
+                    { x: 0, y: 0.9 },
+                    { x: -0.78, y: 0.45 },
+                    { x: -0.78, y: -0.45 },
+                ],
+            },
+            {
+                type: 'polygon',
+                points: buildGearPolygon(0, 0, 0.54, 0.39, 8),
+            },
+            {
+                type: 'line',
+                from: { x: -0.78, y: -0.45 },
+                to: { x: 0.78, y: 0.45 },
+            },
+            {
+                type: 'line',
+                from: { x: -0.78, y: 0.45 },
+                to: { x: 0.78, y: -0.45 },
+            },
+        ],
+    },
+]);
+
 export const LEVEL_BLUEPRINTS = Object.freeze({
     1: BLUEPRINT_LIBRARY,
     2: LEVEL_2_BLUEPRINTS,
+    3: LEVEL_3_BLUEPRINTS,
 });
 
 /**
@@ -511,7 +641,7 @@ function samplePolylines(polylines, spacing) {
  */
 export function createBlueprintInstance(idOrIndex = 0, placement = {}) {
     const levelList = getBlueprintsForLevel(placement.levelNumber ?? 1);
-    const allBlueprints = [...BLUEPRINT_LIBRARY, ...LEVEL_2_BLUEPRINTS];
+    const allBlueprints = [...BLUEPRINT_LIBRARY, ...LEVEL_2_BLUEPRINTS, ...LEVEL_3_BLUEPRINTS];
 
     let template = levelList[0];
     if (typeof idOrIndex === 'number') {
@@ -521,7 +651,7 @@ export function createBlueprintInstance(idOrIndex = 0, placement = {}) {
     }
 
     const anchor = placement.anchor ?? PANTOGRAPH_CONFIG.anchor;
-    const miniCenter = placement.miniCenter ?? BLUEPRINT_CONFIG.miniCenter;
+    const miniCenter = placement.miniCenter ?? template.miniCenter ?? BLUEPRINT_CONFIG.miniCenter;
     const miniRadius = placement.miniRadius ?? BLUEPRINT_CONFIG.miniRadius;
     const targetScale = template.recommendedScale ?? BLUEPRINT_CONFIG.defaultTargetScale;
 

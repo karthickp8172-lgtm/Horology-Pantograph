@@ -3,7 +3,6 @@ import {
     GAME_CONFIG,
     HAZARD_CONFIG,
     INPUT_KEYS,
-    LEVEL_2_CONFIG,
     LEVELS_REGISTRY,
     PANTOGRAPH_CONFIG,
 } from './config.js';
@@ -79,6 +78,7 @@ export class Game {
         this.lastScoreBreakdown = null;
         this.lastUnlockedNextIndex = null;
         this.lastUnlockedLevel2 = false;
+        this.lastUnlockedNextLevelNumber = null;
         this.lastLevelAllCompleted = false;
 
         this._isRunning = false;
@@ -210,14 +210,12 @@ export class Game {
 
     _resetLevelAttemptState() {
         const levelCfg = LEVELS_REGISTRY[this.currentLevelNumber] ?? LEVELS_REGISTRY[1];
-        const isLevel2 = this.currentLevelNumber === 2;
+        const hasHazards = this.currentLevelNumber >= 2;
 
         this.pantograph.setNodeCount(levelCfg.nodeCount);
         this.tracing.loadBlueprint(this.currentChallengeIndex, this.currentLevelNumber);
-        this.hazards.reset(isLevel2);
-        this.survivalTimeLimit = isLevel2
-            ? (LEVEL_2_CONFIG.survivalTimeSeconds[this.currentChallengeIndex] ?? 105)
-            : null;
+        this.hazards.reset(hasHazards, this.currentLevelNumber);
+        this.survivalTimeLimit = levelCfg.survivalTimeSeconds?.[this.currentChallengeIndex] ?? null;
 
         this.session.elapsedSeconds = 0;
         this.session.score = GAME_CONFIG.initialScore;
@@ -228,6 +226,7 @@ export class Game {
         this.lastScoreBreakdown = null;
         this.lastUnlockedNextIndex = null;
         this.lastUnlockedLevel2 = false;
+        this.lastUnlockedNextLevelNumber = null;
         this.lastLevelAllCompleted = false;
         this.cameraOffset.x = 0;
         this.cameraOffset.y = 0;
@@ -322,6 +321,7 @@ export class Game {
         });
         this.lastUnlockedNextIndex = savedResult.unlockedNextIndex;
         this.lastUnlockedLevel2 = savedResult.unlockedLevel2;
+        this.lastUnlockedNextLevelNumber = savedResult.unlockedNextLevelNumber ?? null;
         this.lastLevelAllCompleted = savedResult.levelAllCompleted;
 
         this.state.setState(GameState.LEVEL_COMPLETE);
@@ -489,6 +489,7 @@ export class Game {
                     dt,
                     this.pantograph.getRenderState()
                 );
+                this.pantograph.isStunned = this.hazards.recoveryStunRemaining > 0;
 
                 if (hazardEvents.waterWarned) {
                     this.soundFeedback.playWaterWarning({
@@ -742,10 +743,11 @@ export class Game {
                 } else if (this.state.is(GameState.LEVEL_COMPLETE)) {
                     const list = getBlueprintsForLevel(this.currentLevelNumber);
                     const nextIdx = this.currentChallengeIndex + 1;
+                    const nextLevel = this.currentLevelNumber + 1;
                     if (nextIdx < list.length) {
                         this.enterLevelIntro(this.currentLevelNumber, nextIdx);
-                    } else if (this.currentLevelNumber === 1 && this.progress.isLevelUnlocked(2)) {
-                        this.enterLevelIntro(2, 0);
+                    } else if (LEVELS_REGISTRY[nextLevel] && this.progress.isLevelUnlocked(nextLevel)) {
+                        this.enterLevelIntro(nextLevel, 0);
                     } else {
                         this.state.setState(GameState.MENU);
                         this.menu.setScreen(MenuScreen.CHALLENGES, this.currentLevelNumber);
@@ -1099,7 +1101,14 @@ export class Game {
             if (isIntro) {
                 const items = overlayIntroList.querySelectorAll('li');
                 if (items.length >= 3) {
-                    if (this.currentLevelNumber === 2) {
+                    if (this.currentLevelNumber === 3) {
+                        items[0].innerHTML =
+                            'Steer the <strong>4-node compound pantograph</strong> with mouse drag or <strong>Arrow / WASD</strong>; glowing bronze joints show active alignment.';
+                        items[1].innerHTML =
+                            'Anticipate faster <strong>mainspring coils</strong> and shifting water tides while using the extended four-stage reach.';
+                        items[2].innerHTML =
+                            `Press <strong>Space</strong> to trace cleanly and achieve <strong>${bp.requiredAccuracy}% accuracy</strong> across the Coilworks plate.`;
+                    } else if (this.currentLevelNumber === 2) {
                         items[0].innerHTML =
                             'Operate the <strong>3-node compound pantograph</strong> using mouse drag or <strong>Arrow / WASD</strong> keys.';
                         items[1].innerHTML =
@@ -1134,12 +1143,17 @@ export class Game {
             }
         }
         if (unlockBanner) {
+            const unlockedLevelNum =
+                this.lastUnlockedNextLevelNumber ?? (this.lastUnlockedLevel2 ? 2 : null);
             const hasUnlock =
                 isComplete &&
-                (this.lastUnlockedNextIndex !== null || this.lastUnlockedLevel2);
+                (this.lastUnlockedNextIndex !== null || unlockedLevelNum !== null);
             unlockBanner.hidden = !hasUnlock;
             if (hasUnlock) {
-                if (this.lastUnlockedLevel2) {
+                if (unlockedLevelNum === 3) {
+                    unlockBanner.textContent =
+                        'Unlocked: Level 3 — The Coilworks Labyrinth!';
+                } else if (unlockedLevelNum === 2) {
                     unlockBanner.textContent =
                         'Unlocked: Level 2 — The Rising Chamber!';
                 } else if (this.lastUnlockedNextIndex !== null) {
@@ -1167,6 +1181,13 @@ export class Game {
                 completeTitle = 'LEVEL 2 COMPLETE';
                 completeSubtitle =
                     `The Rising Chamber synchronized! (${levelSummary.totalStars}/${levelSummary.maxStars} Gears · Score ${levelSummary.totalScore})`;
+                completePrimaryText = this.progress.isLevelUnlocked(3)
+                    ? 'Enter Level 3'
+                    : 'View Challenges';
+            } else if (this.currentLevelNumber === 3) {
+                completeTitle = 'LEVEL 3 COMPLETE';
+                completeSubtitle =
+                    `The Coilworks Labyrinth mastered! (${levelSummary.totalStars}/${levelSummary.maxStars} Gears · Score ${levelSummary.totalScore})`;
                 completePrimaryText = 'View Challenges';
             }
         }

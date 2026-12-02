@@ -126,7 +126,9 @@ export class PantographEngine {
         this.isDragging = false;
         this.isHovered = false;
         this.isConstrained = false;
+        this.isStunned = false;
         this._targetWasClamped = false;
+        this._quadJoints = null;
 
         this.lastInputDelta = { x: 0, y: 0 };
         this.lastOutputDelta = { x: 0, y: 0 };
@@ -150,16 +152,32 @@ export class PantographEngine {
             : PANTOGRAPH_CONFIG.defaultNodeCount;
         this.nodeCount = safeCount;
         this.topology = TOPOLOGY_DESCRIPTORS[safeCount] ?? TOPOLOGY_DESCRIPTORS[2];
-        this.reset();
+
+        // 4-node compound linkages extend primary reach for wider Coilworks scaling.
+        if (safeCount >= 4) {
+            this.armLengthA = 500;
+            this.armLengthB = 500;
+        } else {
+            this.armLengthA = PANTOGRAPH_CONFIG.primaryArmLengthA;
+            this.armLengthB = PANTOGRAPH_CONFIG.primaryArmLengthB;
+        }
+
+        this.reset(safeCount >= 4 ? 2.5 : PANTOGRAPH_CONFIG.defaultScale);
     }
 
     /**
      * Resets the pantograph to its initial calibrated pose and clears trails.
+     * @param {number} [initialScale]
      */
-    reset() {
-        this.scale = PANTOGRAPH_CONFIG.defaultScale;
+    reset(initialScale) {
+        this.scale = clamp(
+            initialScale ?? (this.nodeCount >= 4 ? 2.5 : PANTOGRAPH_CONFIG.defaultScale),
+            PANTOGRAPH_CONFIG.minScale,
+            PANTOGRAPH_CONFIG.maxScale
+        );
         this.isDragging = false;
         this.isHovered = false;
+        this.isStunned = false;
         this._targetWasClamped = false;
         this.inputTrail.length = 0;
         this.outputTrail.length = 0;
@@ -395,7 +413,97 @@ export class PantographEngine {
     _solveGeometry() {
         const { segmentA, segmentB } = this.getReachLimits();
 
-        if (this.nodeCount >= 3) {
+        if (this.nodeCount >= 4) {
+            const thirdSegA = segmentA / 3;
+            const thirdSegB = segmentB / 3;
+
+            const m1 = {
+                x: this.anchor.x + (this.input.x - this.anchor.x) / 3,
+                y: this.anchor.y + (this.input.y - this.anchor.y) / 3,
+            };
+            const m2 = {
+                x: this.anchor.x + ((this.input.x - this.anchor.x) * 2) / 3,
+                y: this.anchor.y + ((this.input.y - this.anchor.y) * 2) / 3,
+            };
+
+            const collarB1 = solveTwoLinkIK(this.anchor, m1, thirdSegA, thirdSegB, -1);
+            const collarB2 = solveTwoLinkIK(m1, m2, thirdSegA, thirdSegB, 1);
+            const collarB3 = solveTwoLinkIK(m2, this.input, thirdSegA, thirdSegB, -1);
+
+            const elbowA1 = {
+                x: this.anchor.x + (collarB1.x - this.anchor.x) * this.scale,
+                y: this.anchor.y + (collarB1.y - this.anchor.y) * this.scale,
+            };
+            const relay1 = {
+                x: this.anchor.x + (m1.x - this.anchor.x) * this.scale,
+                y: this.anchor.y + (m1.y - this.anchor.y) * this.scale,
+            };
+            const elbowA2 = {
+                x: this.anchor.x + (collarB2.x - this.anchor.x) * this.scale,
+                y: this.anchor.y + (collarB2.y - this.anchor.y) * this.scale,
+            };
+            const relay2 = {
+                x: this.anchor.x + (m2.x - this.anchor.x) * this.scale,
+                y: this.anchor.y + (m2.y - this.anchor.y) * this.scale,
+            };
+            const elbowA3 = {
+                x: this.anchor.x + (collarB3.x - this.anchor.x) * this.scale,
+                y: this.anchor.y + (collarB3.y - this.anchor.y) * this.scale,
+            };
+            const output = {
+                x: this.anchor.x + (this.input.x - this.anchor.x) * this.scale,
+                y: this.anchor.y + (this.input.y - this.anchor.y) * this.scale,
+            };
+
+            const collarC1 = {
+                x: elbowA1.x + (m1.x - collarB1.x),
+                y: elbowA1.y + (m1.y - collarB1.y),
+            };
+            const collarC2 = {
+                x: elbowA2.x + (m2.x - collarB2.x),
+                y: elbowA2.y + (m2.y - collarB2.y),
+            };
+            const collarC3 = {
+                x: elbowA3.x + (this.input.x - collarB3.x),
+                y: elbowA3.y + (this.input.y - collarB3.y),
+            };
+
+            this.output.x = output.x;
+            this.output.y = output.y;
+
+            this._quadJoints = {
+                anchor: { ...this.anchor },
+                collarB1,
+                elbowA1,
+                collarC1,
+                m1,
+                relay1,
+                collarB2,
+                elbowA2,
+                collarC2,
+                m2,
+                relay2,
+                collarB3,
+                elbowA3,
+                collarC3,
+                input: { ...this.input },
+                output: { ...this.output },
+            };
+            this._compoundJoints = null;
+            this.joints = {
+                anchor: { ...this.anchor },
+                collarB: collarB1,
+                elbowA: elbowA1,
+                collarC: collarC3,
+                input: { ...this.input },
+                output: { ...this.output },
+            };
+            return;
+        }
+
+        this._quadJoints = null;
+
+        if (this.nodeCount === 3) {
             const halfSegA = segmentA * 0.5;
             const halfSegB = segmentB * 0.5;
 
@@ -523,8 +631,60 @@ export class PantographEngine {
      */
     getRenderState() {
         const reach = this.getReachLimits();
+        const isLive = !this.isStunned;
 
-        if (this.nodeCount >= 3 && this._compoundJoints) {
+        if (this.nodeCount >= 4 && this._quadJoints) {
+            const q = this._quadJoints;
+            return {
+                nodeCount: this.nodeCount,
+                topologyLabel: this.topology.label,
+                scale: this.scale,
+                anchor: q.anchor,
+                input: q.input,
+                output: q.output,
+                joints: [
+                    { id: 'anchor', role: 'anchor', active: true, x: q.anchor.x, y: q.anchor.y },
+                    { id: 'collarB1', role: 'pivot', active: false, x: q.collarB1.x, y: q.collarB1.y },
+                    { id: 'elbowA1', role: 'elbow', active: isLive, x: q.elbowA1.x, y: q.elbowA1.y },
+                    { id: 'collarC1', role: 'pivot', active: false, x: q.collarC1.x, y: q.collarC1.y },
+                    { id: 'm1', role: 'pivot', active: false, x: q.m1.x, y: q.m1.y },
+                    { id: 'relay1', role: 'relay', active: isLive, x: q.relay1.x, y: q.relay1.y },
+                    { id: 'collarB2', role: 'pivot', active: false, x: q.collarB2.x, y: q.collarB2.y },
+                    { id: 'elbowA2', role: 'elbow', active: isLive, x: q.elbowA2.x, y: q.elbowA2.y },
+                    { id: 'collarC2', role: 'pivot', active: false, x: q.collarC2.x, y: q.collarC2.y },
+                    { id: 'm2', role: 'pivot', active: false, x: q.m2.x, y: q.m2.y },
+                    { id: 'relay2', role: 'relay', active: isLive, x: q.relay2.x, y: q.relay2.y },
+                    { id: 'collarB3', role: 'pivot', active: false, x: q.collarB3.x, y: q.collarB3.y },
+                    { id: 'elbowA3', role: 'elbow', active: isLive, x: q.elbowA3.x, y: q.elbowA3.y },
+                    { id: 'collarC3', role: 'pivot', active: false, x: q.collarC3.x, y: q.collarC3.y },
+                    { id: 'input', role: 'input', active: isLive, x: q.input.x, y: q.input.y },
+                    { id: 'output', role: 'output', active: isLive, x: q.output.x, y: q.output.y },
+                ],
+                arms: [
+                    { id: 'primary-a1', from: q.anchor, to: q.elbowA1, kind: 'primary', graduated: true },
+                    { id: 'primary-b1', from: q.elbowA1, to: q.relay1, kind: 'primary', graduated: true },
+                    { id: 'primary-a2', from: q.relay1, to: q.elbowA2, kind: 'primary', graduated: true },
+                    { id: 'primary-b2', from: q.elbowA2, to: q.relay2, kind: 'primary', graduated: true },
+                    { id: 'primary-a3', from: q.relay2, to: q.elbowA3, kind: 'primary', graduated: true },
+                    { id: 'primary-b3', from: q.elbowA3, to: q.output, kind: 'primary', graduated: true },
+                    { id: 'linkage-b1-m1', from: q.collarB1, to: q.m1, kind: 'secondary', graduated: false },
+                    { id: 'linkage-m1-c1', from: q.m1, to: q.collarC1, kind: 'secondary', graduated: false },
+                    { id: 'linkage-b2-m2', from: q.collarB2, to: q.m2, kind: 'secondary', graduated: false },
+                    { id: 'linkage-m2-c2', from: q.m2, to: q.collarC2, kind: 'secondary', graduated: false },
+                    { id: 'linkage-b3-in', from: q.collarB3, to: q.input, kind: 'secondary', graduated: false },
+                    { id: 'linkage-in-c3', from: q.input, to: q.collarC3, kind: 'secondary', graduated: false },
+                ],
+                reachLimits: reach,
+                isDragging: this.isDragging,
+                isHovered: this.isHovered,
+                isConstrained: this.isConstrained,
+                isStunned: this.isStunned,
+                inputTrail: this.inputTrail,
+                outputTrail: this.outputTrail,
+            };
+        }
+
+        if (this.nodeCount === 3 && this._compoundJoints) {
             const j = this._compoundJoints;
             return {
                 nodeCount: this.nodeCount,
@@ -534,17 +694,17 @@ export class PantographEngine {
                 input: j.input,
                 output: j.output,
                 joints: [
-                    { id: 'anchor', role: 'anchor', x: j.anchor.x, y: j.anchor.y },
-                    { id: 'collarB1', role: 'pivot', x: j.collarB1.x, y: j.collarB1.y },
-                    { id: 'elbowA1', role: 'elbow', x: j.elbowA1.x, y: j.elbowA1.y },
-                    { id: 'collarC1', role: 'pivot', x: j.collarC1.x, y: j.collarC1.y },
-                    { id: 'midInput', role: 'pivot', x: j.midInput.x, y: j.midInput.y },
-                    { id: 'relayMid', role: 'relay', x: j.relayMid.x, y: j.relayMid.y },
-                    { id: 'collarB2', role: 'pivot', x: j.collarB2.x, y: j.collarB2.y },
-                    { id: 'elbowA2', role: 'elbow', x: j.elbowA2.x, y: j.elbowA2.y },
-                    { id: 'collarC2', role: 'pivot', x: j.collarC2.x, y: j.collarC2.y },
-                    { id: 'input', role: 'input', x: j.input.x, y: j.input.y },
-                    { id: 'output', role: 'output', x: j.output.x, y: j.output.y },
+                    { id: 'anchor', role: 'anchor', active: true, x: j.anchor.x, y: j.anchor.y },
+                    { id: 'collarB1', role: 'pivot', active: false, x: j.collarB1.x, y: j.collarB1.y },
+                    { id: 'elbowA1', role: 'elbow', active: isLive, x: j.elbowA1.x, y: j.elbowA1.y },
+                    { id: 'collarC1', role: 'pivot', active: false, x: j.collarC1.x, y: j.collarC1.y },
+                    { id: 'midInput', role: 'pivot', active: false, x: j.midInput.x, y: j.midInput.y },
+                    { id: 'relayMid', role: 'relay', active: isLive, x: j.relayMid.x, y: j.relayMid.y },
+                    { id: 'collarB2', role: 'pivot', active: false, x: j.collarB2.x, y: j.collarB2.y },
+                    { id: 'elbowA2', role: 'elbow', active: isLive, x: j.elbowA2.x, y: j.elbowA2.y },
+                    { id: 'collarC2', role: 'pivot', active: false, x: j.collarC2.x, y: j.collarC2.y },
+                    { id: 'input', role: 'input', active: isLive, x: j.input.x, y: j.input.y },
+                    { id: 'output', role: 'output', active: isLive, x: j.output.x, y: j.output.y },
                 ],
                 arms: [
                     { id: 'primary-a1', from: j.anchor, to: j.elbowA1, kind: 'primary', graduated: true },
@@ -575,12 +735,12 @@ export class PantographEngine {
             input,
             output,
             joints: [
-                { id: 'anchor', role: 'anchor', x: anchor.x, y: anchor.y },
-                { id: 'collarB', role: 'pivot', x: collarB.x, y: collarB.y },
-                { id: 'elbowA', role: 'elbow', x: elbowA.x, y: elbowA.y },
-                { id: 'collarC', role: 'pivot', x: collarC.x, y: collarC.y },
-                { id: 'input', role: 'input', x: input.x, y: input.y },
-                { id: 'output', role: 'output', x: output.x, y: output.y },
+                { id: 'anchor', role: 'anchor', active: true, x: anchor.x, y: anchor.y },
+                { id: 'collarB', role: 'pivot', active: false, x: collarB.x, y: collarB.y },
+                { id: 'elbowA', role: 'elbow', active: isLive, x: elbowA.x, y: elbowA.y },
+                { id: 'collarC', role: 'pivot', active: false, x: collarC.x, y: collarC.y },
+                { id: 'input', role: 'input', active: isLive, x: input.x, y: input.y },
+                { id: 'output', role: 'output', active: isLive, x: output.x, y: output.y },
             ],
             arms: [
                 { id: 'primary-a', from: anchor, to: elbowA, kind: 'primary', graduated: true },
@@ -601,7 +761,39 @@ export class PantographEngine {
      * Exposes mathematical invariant metrics for verification and debugging.
      */
     getDiagnostics() {
-        if (this.nodeCount >= 3 && this._compoundJoints) {
+        if (this.nodeCount >= 4 && this._quadJoints) {
+            const q = this._quadJoints;
+            const thirdA = this.armLengthA / 3;
+            const thirdB = this.armLengthB / 3;
+
+            const s1 = distanceBetween(q.anchor, q.elbowA1);
+            const s2 = distanceBetween(q.elbowA1, q.relay1);
+            const s3 = distanceBetween(q.relay1, q.elbowA2);
+            const s4 = distanceBetween(q.elbowA2, q.relay2);
+            const s5 = distanceBetween(q.relay2, q.elbowA3);
+            const s6 = distanceBetween(q.elbowA3, q.output);
+
+            const distIn = distanceBetween(q.anchor, q.input);
+            const distOut = distanceBetween(q.anchor, q.output);
+            const measuredScaleRatio = distIn > 1e-6 ? distOut / distIn : this.scale;
+            const cross =
+                (q.input.x - q.anchor.x) * (q.output.y - q.anchor.y) -
+                (q.input.y - q.anchor.y) * (q.output.x - q.anchor.x);
+
+            return {
+                nodeCount: this.nodeCount,
+                armALength: s1 + s3 + s5,
+                armBLength: s2 + s4 + s6,
+                armAError: Math.max(Math.abs(s1 - thirdA), Math.abs(s3 - thirdA), Math.abs(s5 - thirdA)),
+                armBError: Math.max(Math.abs(s2 - thirdB), Math.abs(s4 - thirdB), Math.abs(s6 - thirdB)),
+                expectedScale: this.scale,
+                measuredScaleRatio,
+                scaleError: Math.abs(measuredScaleRatio - this.scale),
+                collinearityError: Math.abs(cross),
+            };
+        }
+
+        if (this.nodeCount === 3 && this._compoundJoints) {
             const j = this._compoundJoints;
             const halfA = this.armLengthA * 0.5;
             const halfB = this.armLengthB * 0.5;

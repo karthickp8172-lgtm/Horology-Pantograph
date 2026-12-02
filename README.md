@@ -55,6 +55,13 @@
 - **Slipping Mainspring Coils (`src/hazards.js`)**: Three animated coils traveling along visible guide tracks with pre-surge warning animations, danger rings, `2.2s` collision cooldown, temporary tracing interruption, balanced score/accuracy penalties, spark particles, screen shake, and Web Audio cues.
 - **Survival & Telemetry**: Level 2 survival countdown timer, water phase/level/countdown HUD strip, lever submersion status, coil danger warnings, and clean Level 1 isolation.
 
+## Phase 09 — Level 3: The Coilworks Labyrinth
+
+- **Level 3 (`LEVEL_3_CONFIG`)**: *The Coilworks Labyrinth* (`Medium-Hard`), unlocked after completing all 3 Level 2 challenges while preserving all Level 1 and Level 2 progress and replayability.
+- **4-Node Compound Pantograph (`src/pantograph.js`)**: Four-stage linkage (`nodeCount: 4`) extending `PantographEngine` with fixed arm lengths, central relay hubs, dual intermediate collars, extended reach, and clear active vs. inactive/stunned joint indicators.
+- **Coilworks Labyrinth Environment (`src/renderer.js`)**: Large interlocking brass gear assemblies, mechanical bridges, vertical clockwork columns, industrial pipes, reciprocating background pistons, atmospheric lighting, and warm dust motes.
+- **Three Playable Level 3 Challenges (`src/blueprint.js`)**: *The Gear Bridge*, *The Mechanical Compass*, and *The Coilworks Emblem*, utilizing `HazardSystem` with faster predictable coil speeds and tuned water timing (`src/hazards.js`), full `localStorage` persistence, and Level 3 completion summary.
+
 ## Project Structure
 
 ```text

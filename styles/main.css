@@ -652,6 +652,12 @@ body {
     color: #b7dcff;
 }
 
+.level-diff-hard {
+    border-color: rgba(235, 160, 92, 0.6);
+    background: rgba(68, 36, 18, 0.7);
+    color: #ffd3a8;
+}
+
 .challenges-summary {
     margin-top: 0.75rem;
     padding: 0.45rem 0.75rem;

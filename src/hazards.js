@@ -34,8 +34,10 @@ function smoothstep(t) {
 export class HazardSystem {
     constructor() {
         this.enabled = false;
+        this.levelNumber = 2;
         this.elapsedTime = 0;
         this.waterCycleTime = 0;
+        this._waterProfile = HAZARD_CONFIG.waterCycle;
 
         this.water = {
             phase: WaterPhase.SAFE,
@@ -61,15 +63,23 @@ export class HazardSystem {
         this.accuracyPenalty = 0;
         this.blockedLeverFlash = 0;
 
-        this.reset(false);
+        this.reset(false, 2);
     }
 
     /**
      * Resets all hazard timers, water phase, coil positions, and penalties.
-     * @param {boolean} enabled True only when running Level 2.
+     * Supports Level 2 and Level 3 difficulty profiles without duplicating hazard code.
+     * @param {boolean} enabled True when running Level 2 or Level 3.
+     * @param {number} [levelNumber=2]
      */
-    reset(enabled) {
+    reset(enabled, levelNumber = 2) {
         this.enabled = Boolean(enabled);
+        this.levelNumber = levelNumber;
+        this._waterProfile =
+            levelNumber === 3 ? HAZARD_CONFIG.level3WaterCycle : HAZARD_CONFIG.waterCycle;
+        const coilConfigs =
+            levelNumber === 3 ? HAZARD_CONFIG.level3Coils : HAZARD_CONFIG.coils;
+
         this.elapsedTime = 0;
         this.waterCycleTime = 0;
         this.collisionCooldown = 0;
@@ -81,19 +91,19 @@ export class HazardSystem {
         this.blockedLeverFlash = 0;
         this.sparks = [];
 
+        const riseStart =
+            this._waterProfile.safeDuration + this._waterProfile.warningDuration;
         this.water = {
             phase: WaterPhase.SAFE,
             levelRatio: 0,
             levelPercent: 0,
-            waterY: HAZARD_CONFIG.waterCycle.lowWaterY,
+            waterY: this._waterProfile.lowWaterY,
             leversSubmerged: false,
-            countdownSeconds:
-                HAZARD_CONFIG.waterCycle.safeDuration +
-                HAZARD_CONFIG.waterCycle.warningDuration,
-            countdownLabel: 'Rise in 6.0s',
+            countdownSeconds: riseStart,
+            countdownLabel: `Rise in ${riseStart.toFixed(1)}s`,
         };
 
-        this.coils = HAZARD_CONFIG.coils.map((cfg) => ({
+        this.coils = coilConfigs.map((cfg) => ({
             id: cfg.id,
             x: cfg.start.x,
             y: cfg.start.y,
@@ -160,7 +170,7 @@ export class HazardSystem {
      * @returns {boolean} True if WARNING phase started this step.
      */
     _updateWaterCycle(dt) {
-        const cfg = HAZARD_CONFIG.waterCycle;
+        const cfg = this._waterProfile ?? HAZARD_CONFIG.waterCycle;
         const prevPhase = this.water.phase;
 
         this.waterCycleTime = (this.waterCycleTime + dt) % cfg.periodSeconds;
