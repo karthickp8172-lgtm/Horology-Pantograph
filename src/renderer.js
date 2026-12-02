@@ -33,6 +33,7 @@ export class Renderer {
         this._risingChamberStaticLayer = null;
         this._coilworksStaticLayer = null;
         this._orreryStaticLayer = null;
+        this._grandHorologyStaticLayer = null;
         this._motes = this._createDustMotes(26);
         this.resize();
     }
@@ -141,7 +142,9 @@ export class Renderer {
             offsetY + shake.y * scale
         );
 
-        if (viewState.theme === 'flooded_orrery') {
+        if (viewState.theme === 'grand_horology') {
+            this._renderGrandHorologyEnvironment(ctx, viewState);
+        } else if (viewState.theme === 'flooded_orrery') {
             this._renderFloodedOrreryEnvironment(ctx, viewState);
         } else if (viewState.theme === 'coilworks_labyrinth') {
             this._renderCoilworksLabyrinthEnvironment(ctx, viewState);
@@ -1233,6 +1236,163 @@ export class Renderer {
         ctx.stroke();
 
         this._orreryStaticLayer = offscreen;
+        return offscreen;
+    }
+
+    /**
+     * Renders the Phase 17 Grand Horology monumental cathedral clockwork environment:
+     * large interlocking brass/bronze/gold gear trains, regulator escapements, arched columns,
+     * and warm antique amber lighting (extreme hazards reserved for Phase 18).
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} viewState
+     */
+    _renderGrandHorologyEnvironment(ctx, viewState) {
+        const staticLayer = this._getGrandHorologyStaticLayer();
+
+        ctx.save();
+        ctx.translate(viewState.cameraOffset.x, viewState.cameraOffset.y);
+        ctx.drawImage(staticLayer, 0, 0);
+
+        // Twin ceremonial escapement pendulums in the background cathedral bays
+        const pendulums = [
+            { x: 168, y: 120, len: 290, phase: 0.0 },
+            { x: 1112, y: 120, len: 290, phase: Math.PI },
+        ];
+        for (const p of pendulums) {
+            const ang = Math.PI * 0.5 + Math.sin(viewState.clockTime * 1.15 + p.phase) * 0.14;
+            const bx = p.x + Math.cos(ang) * p.len;
+            const by = p.y + Math.sin(ang) * p.len;
+
+            ctx.save();
+            ctx.strokeStyle = 'rgba(212, 168, 88, 0.32)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(bx, by);
+            ctx.stroke();
+
+            const bobGrad = ctx.createRadialGradient(bx - 4, by - 4, 2, bx, by, 20);
+            bobGrad.addColorStop(0, '#ffe8ad');
+            bobGrad.addColorStop(0.6, '#b88435');
+            bobGrad.addColorStop(1, '#4c3214');
+            ctx.fillStyle = bobGrad;
+            ctx.beginPath();
+            ctx.arc(bx, by, 18, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(248, 223, 156, 0.5)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // Monumental counter-rotating horology gear train
+        const cathedralGears = [
+            { x: 240, y: 240, outerRadius: 132, innerRadius: 30, teeth: 34, toothDepth: 11, spokes: 6, speed: 0.09, tone: 'bronze' },
+            { x: 460, y: 215, outerRadius: 82, innerRadius: 18, teeth: 22, toothDepth: 8, spokes: 5, speed: -0.15, tone: 'gold' },
+            { x: 800, y: 300, outerRadius: 196, innerRadius: 42, teeth: 48, toothDepth: 13, spokes: 8, speed: 0.055, tone: 'brass' },
+            { x: 1030, y: 245, outerRadius: 112, innerRadius: 26, teeth: 28, toothDepth: 10, spokes: 6, speed: -0.1, tone: 'copper' },
+            { x: 635, y: 492, outerRadius: 94, innerRadius: 22, teeth: 24, toothDepth: 9, spokes: 5, speed: -0.12, tone: 'gold' },
+            { x: 355, y: 505, outerRadius: 76, innerRadius: 18, teeth: 20, toothDepth: 8, spokes: 5, speed: 0.14, tone: 'bronze' },
+        ];
+        for (const gear of cathedralGears) {
+            this._drawGear(ctx, gear, viewState.clockTime * gear.speed);
+        }
+
+        // Ornate sweeping gold regulator balance arc behind the target dial
+        ctx.save();
+        ctx.translate(800, 300);
+        ctx.rotate(viewState.clockTime * 0.18);
+        ctx.strokeStyle = 'rgba(248, 223, 156, 0.34)';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 224, -Math.PI * 0.38, Math.PI * 0.38);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, 224, Math.PI * 0.62, Math.PI * 1.38);
+        ctx.stroke();
+        ctx.restore();
+
+        // Grand brass structural columns & upper cornice girder
+        for (const px of [72, 1172]) {
+            const pGrad = ctx.createLinearGradient(px, 0, px + 36, 0);
+            pGrad.addColorStop(0, '#3a2410');
+            pGrad.addColorStop(0.5, '#b8873d');
+            pGrad.addColorStop(1, '#261709');
+            ctx.fillStyle = pGrad;
+            ctx.fillRect(px, 60, 36, 575);
+            ctx.strokeStyle = 'rgba(248, 223, 156, 0.38)';
+            ctx.strokeRect(px, 60, 36, 575);
+        }
+
+        const corniceGrad = ctx.createLinearGradient(0, 146, 0, 166);
+        corniceGrad.addColorStop(0, '#d8ac5a');
+        corniceGrad.addColorStop(0.5, '#7a5422');
+        corniceGrad.addColorStop(1, '#311f0d');
+        ctx.fillStyle = corniceGrad;
+        ctx.fillRect(108, 148, this.logicalWidth - 216, 16);
+        ctx.strokeStyle = 'rgba(248, 223, 156, 0.35)';
+        ctx.strokeRect(108, 148, this.logicalWidth - 216, 16);
+
+        ctx.restore();
+
+        // Warm cathedral golden halo illumination
+        const glow = ctx.createRadialGradient(800, 300, 40, 640, 360, 560);
+        glow.addColorStop(0, 'rgba(246, 204, 112, 0.14)');
+        glow.addColorStop(0.6, 'rgba(186, 128, 48, 0.06)');
+        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
+
+        this._drawDustMotes(ctx, viewState.ambientTime);
+        this._drawVignette(ctx);
+    }
+
+    _getGrandHorologyStaticLayer() {
+        if (this._grandHorologyStaticLayer) {
+            return this._grandHorologyStaticLayer;
+        }
+        const offscreen = document.createElement('canvas');
+        offscreen.width = this.logicalWidth;
+        offscreen.height = this.logicalHeight;
+        const ctx = offscreen.getContext('2d');
+        if (!ctx) {
+            return offscreen;
+        }
+
+        const w = this.logicalWidth;
+        const h = this.logicalHeight;
+        const bgGrad = ctx.createRadialGradient(780, 300, 80, 640, 360, 780);
+        bgGrad.addColorStop(0, '#2a1b0d');
+        bgGrad.addColorStop(0.55, '#150e08');
+        bgGrad.addColorStop(1, '#080503');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Fine cathedral horological drafting arcs & tick lines
+        ctx.strokeStyle = 'rgba(235, 190, 107, 0.06)';
+        ctx.lineWidth = 1;
+        for (let r = 85; r <= 560; r += 85) {
+            ctx.beginPath();
+            ctx.arc(800, 300, r, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        for (let a = 0; a < Math.PI; a += Math.PI / 8) {
+            ctx.beginPath();
+            ctx.moveTo(800 - Math.cos(a) * 580, 300 - Math.sin(a) * 580);
+            ctx.lineTo(800 + Math.cos(a) * 580, 300 + Math.sin(a) * 580);
+            ctx.stroke();
+        }
+
+        // Ceremonial grand lower plinth ledge
+        const baseGrad = ctx.createLinearGradient(0, 560, 0, 720);
+        baseGrad.addColorStop(0, '#24170c');
+        baseGrad.addColorStop(1, '#0b0704');
+        ctx.fillStyle = baseGrad;
+        ctx.fillRect(108, 568, w - 216, 152);
+        ctx.strokeStyle = 'rgba(235, 190, 107, 0.24)';
+        ctx.strokeRect(108, 568, w - 216, 152);
+
+        this._grandHorologyStaticLayer = offscreen;
         return offscreen;
     }
 

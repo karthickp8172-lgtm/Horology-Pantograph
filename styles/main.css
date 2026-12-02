@@ -668,6 +668,12 @@ body {
     color: #b8f1ff;
 }
 
+.level-diff-grand {
+    border-color: rgba(248, 223, 156, 0.75);
+    background: rgba(84, 52, 16, 0.8);
+    color: #ffe8ad;
+}
+
 .challenges-summary {
     margin-top: 0.75rem;
     padding: 0.45rem 0.75rem;
@@ -806,6 +812,17 @@ body {
 .diff-pill[data-diff="Master"] {
     border-color: rgba(240, 82, 108, 0.6);
     color: #ffb8c5;
+}
+
+.diff-pill[data-diff="Master+"] {
+    border-color: rgba(248, 206, 118, 0.65);
+    color: #ffe29e;
+}
+
+.diff-pill[data-diff="Grandmaster"] {
+    background: rgba(124, 34, 48, 0.35);
+    border-color: rgba(248, 223, 156, 0.72);
+    color: #ffe8ad;
 }
 
 .diff-pill[data-diff="Finale"] {

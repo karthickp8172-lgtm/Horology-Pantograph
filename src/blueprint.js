@@ -1066,11 +1066,173 @@ export const LEVEL_4_BLUEPRINTS = Object.freeze([
     },
 ]);
 
+/**
+ * Three introductory Level 5 challenges designed for the 6-node Grand Horology
+ * mechanism at 2.50x extension.
+ */
+export const LEVEL_5_BLUEPRINTS = Object.freeze([
+    {
+        id: 'level-5-ch-1',
+        levelNumber: 5,
+        challengeNumber: 1,
+        title: 'Master Gear Foundation',
+        name: 'Level 5 · Ch. 1 — Master Gear Foundation',
+        difficulty: 'Master',
+        toleranceLevel: 'Grand Horology',
+        description: 'Trace a grand 12-tooth master wheel, inner arbor ring, and radial spokework with all six nodes.',
+        recommendedScale: 2.5,
+        miniCenter: { x: 452, y: 402 },
+        requiredAccuracy: 85,
+        toleranceRadius: 16,
+        parTimeSeconds: 70,
+        maxCorrections: 4,
+        shapes: [
+            {
+                type: 'polygon',
+                points: buildGearPolygon(0, 0, 0.92, 0.74, 12),
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.48,
+                segments: 30,
+            },
+            {
+                type: 'line',
+                from: { x: -0.74, y: 0 },
+                to: { x: 0.74, y: 0 },
+            },
+            {
+                type: 'line',
+                from: { x: 0, y: -0.74 },
+                to: { x: 0, y: 0.74 },
+            },
+        ],
+    },
+    {
+        id: 'level-5-ch-2',
+        levelNumber: 5,
+        challengeNumber: 2,
+        title: 'The Mechanical Universe',
+        name: 'Level 5 · Ch. 2 — The Mechanical Universe',
+        difficulty: 'Master+',
+        toleranceLevel: 'Precision',
+        description: 'Coordinate all six linkage stages across twin planetary gears, celestial orbit ring, and solstice axis.',
+        recommendedScale: 2.5,
+        miniCenter: { x: 452, y: 402 },
+        requiredAccuracy: 86,
+        toleranceRadius: 15,
+        parTimeSeconds: 80,
+        maxCorrections: 4,
+        shapes: [
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.88,
+                segments: 40,
+            },
+            {
+                type: 'polygon',
+                points: buildGearPolygon(-0.44, 0.18, 0.36, 0.25, 8),
+            },
+            {
+                type: 'polygon',
+                points: buildGearPolygon(0.44, -0.18, 0.36, 0.25, 8),
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.18,
+                segments: 16,
+            },
+            {
+                type: 'line',
+                from: { x: -0.44, y: 0.18 },
+                to: { x: 0.44, y: -0.18 },
+            },
+        ],
+    },
+    {
+        id: 'level-5-ch-3',
+        levelNumber: 5,
+        challengeNumber: 3,
+        title: 'Grand Horology Seal',
+        name: 'Level 5 · Ch. 3 — Grand Horology Seal',
+        difficulty: 'Grandmaster',
+        toleranceLevel: 'Sovereign',
+        description: 'Trace the ornate chronometer seal with octagonal bezel, regulator escapement, twin balance arcs, and vernier ticks.',
+        recommendedScale: 2.5,
+        miniCenter: { x: 452, y: 402 },
+        requiredAccuracy: 88,
+        toleranceRadius: 14,
+        parTimeSeconds: 95,
+        maxCorrections: 3,
+        shapes: [
+            {
+                type: 'polygon',
+                points: [
+                    { x: 0, y: -0.92 },
+                    { x: 0.65, y: -0.65 },
+                    { x: 0.92, y: 0 },
+                    { x: 0.65, y: 0.65 },
+                    { x: 0, y: 0.92 },
+                    { x: -0.65, y: 0.65 },
+                    { x: -0.92, y: 0 },
+                    { x: -0.65, y: -0.65 },
+                ],
+            },
+            {
+                type: 'polygon',
+                points: buildGearPolygon(0, 0, 0.56, 0.42, 10),
+            },
+            {
+                type: 'arc',
+                cx: 0,
+                cy: 0,
+                r: 0.72,
+                startAngle: -Math.PI * 0.78,
+                endAngle: -Math.PI * 0.22,
+                segments: 20,
+            },
+            {
+                type: 'arc',
+                cx: 0,
+                cy: 0,
+                r: 0.72,
+                startAngle: Math.PI * 0.22,
+                endAngle: Math.PI * 0.78,
+                segments: 20,
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.18,
+                segments: 16,
+            },
+            {
+                type: 'line',
+                from: { x: -0.92, y: 0 },
+                to: { x: -0.56, y: 0 },
+            },
+            {
+                type: 'line',
+                from: { x: 0.56, y: 0 },
+                to: { x: 0.92, y: 0 },
+            },
+        ],
+    },
+]);
+
 export const LEVEL_BLUEPRINTS = Object.freeze({
     1: BLUEPRINT_LIBRARY,
     2: LEVEL_2_BLUEPRINTS,
     3: LEVEL_3_BLUEPRINTS,
     4: LEVEL_4_BLUEPRINTS,
+    5: LEVEL_5_BLUEPRINTS,
 });
 
 /**
@@ -1287,6 +1449,7 @@ export function createBlueprintInstance(idOrIndex = 0, placement = {}) {
         ...LEVEL_2_BLUEPRINTS,
         ...LEVEL_3_BLUEPRINTS,
         ...LEVEL_4_BLUEPRINTS,
+        ...LEVEL_5_BLUEPRINTS,
     ];
 
     let template = levelList[0];

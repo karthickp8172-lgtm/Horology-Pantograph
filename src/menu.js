@@ -94,6 +94,13 @@ export class MenuController {
         );
         this._level4LockBadge = this.menuLayer.querySelector('#level-4-lock-badge');
 
+        this._level5Card = this.menuLayer.querySelector('#level-5-card');
+        this._level5ProgressSummary = this.menuLayer.querySelector('#level-5-progress-summary');
+        this._level5PlayBtn = /** @type {HTMLButtonElement | null} */ (
+            this.menuLayer.querySelector('#level-select-play-5')
+        );
+        this._level5LockBadge = this.menuLayer.querySelector('#level-5-lock-badge');
+
         this._challengesEyebrow = this.menuLayer.querySelector('#challenges-level-eyebrow');
         this._tabLevel1 = /** @type {HTMLButtonElement | null} */ (
             this.menuLayer.querySelector('#tab-level-1')
@@ -106,6 +113,9 @@ export class MenuController {
         );
         this._tabLevel4 = /** @type {HTMLButtonElement | null} */ (
             this.menuLayer.querySelector('#tab-level-4')
+        );
+        this._tabLevel5 = /** @type {HTMLButtonElement | null} */ (
+            this.menuLayer.querySelector('#tab-level-5')
         );
         this._challengeCardsList = this.menuLayer.querySelector('#challenge-cards-list');
         this._summaryCompleted = this.menuLayer.querySelector('#summary-completed');
@@ -279,6 +289,7 @@ export class MenuController {
         const level2Unlocked = this.progress.isLevelUnlocked(2);
         const level3Unlocked = this.progress.isLevelUnlocked(3);
         const level4Unlocked = this.progress.isLevelUnlocked(4);
+        const level5Unlocked = this.progress.isLevelUnlocked(5);
 
         if (this._challengesEyebrow) {
             this._challengesEyebrow.textContent = `${levelCfg.name} · ${levelCfg.difficulty}`;
@@ -306,6 +317,13 @@ export class MenuController {
             this._tabLevel4.textContent = level4Unlocked
                 ? 'Level 4 · Flooded Orrery'
                 : 'Level 4 (Locked)';
+        }
+        if (this._tabLevel5) {
+            this._tabLevel5.disabled = !level5Unlocked;
+            this._tabLevel5.classList.toggle('is-active', this.activeLevelNumber === 5);
+            this._tabLevel5.textContent = level5Unlocked
+                ? 'Level 5 · Grand Horology'
+                : 'Level 5 (Locked)';
         }
 
         if (this._summaryCompleted) {
@@ -495,6 +513,31 @@ export class MenuController {
             } else {
                 this._level4ProgressSummary.textContent =
                     'Master the 5-node celestial mechanism across Flooded Orrery blueprints.';
+            }
+        }
+
+        const l5 = this.progress.getLevelSummary(5);
+        if (this._level5Card) {
+            this._level5Card.classList.toggle('level-card-ready', l5.unlocked);
+            this._level5Card.classList.toggle('level-card-locked', !l5.unlocked);
+            this._level5Card.setAttribute('aria-disabled', String(!l5.unlocked));
+        }
+        if (this._level5PlayBtn) {
+            this._level5PlayBtn.hidden = !l5.unlocked;
+        }
+        if (this._level5LockBadge) {
+            this._level5LockBadge.hidden = l5.unlocked;
+        }
+        if (this._level5ProgressSummary) {
+            if (!l5.unlocked) {
+                this._level5ProgressSummary.textContent =
+                    'Complete all 4 Level 4 challenges to unlock.';
+            } else if (l5.completedCount > 0) {
+                this._level5ProgressSummary.textContent =
+                    `Completed: ${l5.completedCount}/${l5.totalChallenges} · Stars: ${l5.totalStars}/${l5.maxStars} · Score: ${l5.totalScore}`;
+            } else {
+                this._level5ProgressSummary.textContent =
+                    'Wield the 6-node master mechanism inside The Grand Horology.';
             }
         }
     }

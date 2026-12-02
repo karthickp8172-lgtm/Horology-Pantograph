@@ -90,7 +90,14 @@
 
 - **The Drowned Celestial Masterpiece (`src/blueprint.js`, `src/config.js`)**: Three-stage boss finale (`level-4-ch-4`) divided into sequential *Stage 1: Celestial Outer Ring*, *Stage 2: The Flooded Gear Network*, and *Stage 3: The Grand Orrery Emblem*.
 - **Stage Difficulty Escalation & Combined Gauntlet (`src/hazards.js`, `src/renderer.js`, `src/game.js`)**: Smooth hazard & flood speed ramp across stages (`0.88x` → `1.08x` → `1.26x` obstacle cadence, `1.0x` → `1.12x` → `1.24x` water surge) integrating rapid tides, 4 mainspring coils, dual gear barriers, upper/lower brass shuttles, twin pendulum hammers, and dual clockwork arms alongside golden stage-celebration burst FX.
-- **Level 4 Completion & Level 5 Unlock (`src/progress.js`, `src/menu.js`, `index.html`)**: Dedicated Finale results panel showing final accuracy, completion time, score, 1–3 stars, completed stages (`3/3`), Replay, and Continue controls, persisting completion and unlocking `Level 5` strictly after the Level 4 Finale without adding Level 5 gameplay yet.
+- **Level 4 Completion & Level 5 Unlock (`src/progress.js`, `src/menu.js`, `index.html`)**: Dedicated Finale results panel showing final accuracy, completion time, score, 1–3 stars, completed stages (`3/3`), Replay, and Continue controls, persisting completion and unlocking `Level 5` strictly after the Level 4 Finale.
+
+## Phase 17 — Level 5: The Grand Horology (6-Node Master Mechanism)
+
+- **Level 5 (`LEVEL_5_CONFIG`)**: *The Grand Horology* (`Master`), unlocked strictly upon completing the Level 4 Finale while preserving Levels 1–4 gameplay and saved progress (extreme survival hazards reserved for Phase 18; final challenge reserved for Phase 19).
+- **6-Node Grand Horology Pantograph (`src/pantograph.js`)**: Five-stage six-node compound linkage (`nodeCount: 6`, `armLengthA/B = 600`) with four illuminated central relay hubs, four highlighted spine pivots, five alternating elbow stages, fixed link lengths, exact `2.50x` homothety scaling, and mouse/keyboard controls.
+- **Grand Horology Environment (`src/renderer.js`)**: Monumental antique brass/bronze/gold cathedral clockwork chamber with massive counter-rotating gear trains, ceremonial swinging pendulums, golden balance regulator arcs, and luminous warm shafts.
+- **Three Introductory Level 5 Challenges (`src/blueprint.js`, `src/menu.js`, `src/progress.js`)**: *Master Gear Foundation*, *The Mechanical Universe*, and *Grand Horology Seal* integrated with Challenge Select, Level Select, precision tracing, scoring, star ratings, and `localStorage` persistence.
 
 ## Project Structure
 

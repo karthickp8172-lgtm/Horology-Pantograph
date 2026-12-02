@@ -66,7 +66,7 @@ const TOPOLOGY_DESCRIPTORS = Object.freeze({
     3: Object.freeze({ nodeCount: 3, stageCount: 2, label: 'Three-Node Compound Linkage' }),
     4: Object.freeze({ nodeCount: 4, stageCount: 3, label: 'Four-Node Compound Linkage' }),
     5: Object.freeze({ nodeCount: 5, stageCount: 4, label: 'Five-Node Orrery Linkage' }),
-    6: Object.freeze({ nodeCount: 6, stageCount: 5, label: 'Six-Node Multi-Stage Linkage' }),
+    6: Object.freeze({ nodeCount: 6, stageCount: 5, label: 'Six-Node Grand Horology Linkage' }),
 });
 
 /**
@@ -154,8 +154,11 @@ export class PantographEngine {
         this.nodeCount = safeCount;
         this.topology = TOPOLOGY_DESCRIPTORS[safeCount] ?? TOPOLOGY_DESCRIPTORS[2];
 
-        // 5-node and 4-node compound linkages extend reach for Orrery and Coilworks scaling.
-        if (safeCount >= 5) {
+        // 6-node, 5-node, and 4-node linkages extend reach for Grand Horology, Orrery, and Coilworks.
+        if (safeCount >= 6) {
+            this.armLengthA = 600;
+            this.armLengthB = 600;
+        } else if (safeCount === 5) {
             this.armLengthA = 560;
             this.armLengthB = 560;
         } else if (safeCount === 4) {
@@ -418,11 +421,12 @@ export class PantographEngine {
         const { segmentA, segmentB } = this.getReachLimits();
 
         if (this.nodeCount >= 5) {
-            const quarterSegA = segmentA * 0.25;
-            const quarterSegB = segmentB * 0.25;
+            const stageCount = this.nodeCount >= 6 ? 5 : 4;
+            const subSegA = segmentA / stageCount;
+            const subSegB = segmentB / stageCount;
             const spine = [this.anchor];
-            for (let i = 1; i <= 3; i++) {
-                const frac = i * 0.25;
+            for (let i = 1; i < stageCount; i++) {
+                const frac = i / stageCount;
                 spine.push({
                     x: this.anchor.x + (this.input.x - this.anchor.x) * frac,
                     y: this.anchor.y + (this.input.y - this.anchor.y) * frac,
@@ -440,11 +444,11 @@ export class PantographEngine {
             const relays = [];
             const collarsC = [];
 
-            for (let s = 0; s < 4; s++) {
+            for (let s = 0; s < stageCount; s++) {
                 const fromPt = spine[s];
                 const toPt = spine[s + 1];
                 const sign = s % 2 === 0 ? -1 : 1;
-                const collarB = solveTwoLinkIK(fromPt, toPt, quarterSegA, quarterSegB, sign);
+                const collarB = solveTwoLinkIK(fromPt, toPt, subSegA, subSegB, sign);
                 const elbowA = scalePoint(collarB);
                 const collarC = {
                     x: elbowA.x + (toPt.x - collarB.x),
@@ -453,7 +457,7 @@ export class PantographEngine {
                 collarsB.push(collarB);
                 elbowsA.push(elbowA);
                 collarsC.push(collarC);
-                if (s < 3) {
+                if (s < stageCount - 1) {
                     relays.push(scalePoint(toPt));
                 }
             }
@@ -463,6 +467,7 @@ export class PantographEngine {
             this.output.y = output.y;
 
             this._pentaJoints = {
+                stageCount,
                 anchor: { ...this.anchor },
                 spine,
                 collarsB,
@@ -478,7 +483,7 @@ export class PantographEngine {
                 anchor: { ...this.anchor },
                 collarB: collarsB[0],
                 elbowA: elbowsA[0],
-                collarC: collarsC[3],
+                collarC: collarsC[stageCount - 1],
                 input: { ...this.input },
                 output: { ...this.output },
             };
@@ -709,12 +714,13 @@ export class PantographEngine {
 
         if (this.nodeCount >= 5 && this._pentaJoints) {
             const p = this._pentaJoints;
+            const stageCount = p.stageCount ?? 4;
             const joints = [{ id: 'anchor', role: 'anchor', active: true, x: p.anchor.x, y: p.anchor.y }];
             const arms = [];
 
-            for (let s = 0; s < 4; s++) {
+            for (let s = 0; s < stageCount; s++) {
                 const startPrimary = s === 0 ? p.anchor : p.relays[s - 1];
-                const endPrimary = s < 3 ? p.relays[s] : p.output;
+                const endPrimary = s < stageCount - 1 ? p.relays[s] : p.output;
                 const spineMid = p.spine[s + 1];
 
                 arms.push(
@@ -729,7 +735,7 @@ export class PantographEngine {
                     { id: `elbowA${s + 1}`, role: 'elbow', active: isLive, x: p.elbowsA[s].x, y: p.elbowsA[s].y },
                     { id: `collarC${s + 1}`, role: 'pivot', active: false, x: p.collarsC[s].x, y: p.collarsC[s].y }
                 );
-                if (s < 3) {
+                if (s < stageCount - 1) {
                     joints.push(
                         { id: `m${s + 1}`, role: 'pivot', active: isLive, x: spineMid.x, y: spineMid.y },
                         { id: `relay${s + 1}`, role: 'relay', active: isLive, x: p.relays[s].x, y: p.relays[s].y }
@@ -890,22 +896,23 @@ export class PantographEngine {
     getDiagnostics() {
         if (this.nodeCount >= 5 && this._pentaJoints) {
             const p = this._pentaJoints;
-            const quarterA = this.armLengthA * 0.25;
-            const quarterB = this.armLengthB * 0.25;
+            const stageCount = p.stageCount ?? 4;
+            const subA = this.armLengthA / stageCount;
+            const subB = this.armLengthB / stageCount;
             let armALength = 0;
             let armBLength = 0;
             let armAError = 0;
             let armBError = 0;
 
-            for (let s = 0; s < 4; s++) {
+            for (let s = 0; s < stageCount; s++) {
                 const fromPt = s === 0 ? p.anchor : p.relays[s - 1];
-                const toPt = s < 3 ? p.relays[s] : p.output;
+                const toPt = s < stageCount - 1 ? p.relays[s] : p.output;
                 const segA = distanceBetween(fromPt, p.elbowsA[s]);
                 const segB = distanceBetween(p.elbowsA[s], toPt);
                 armALength += segA;
                 armBLength += segB;
-                armAError = Math.max(armAError, Math.abs(segA - quarterA));
-                armBError = Math.max(armBError, Math.abs(segB - quarterB));
+                armAError = Math.max(armAError, Math.abs(segA - subA));
+                armBError = Math.max(armBError, Math.abs(segB - subB));
             }
 
             const distIn = distanceBetween(p.anchor, p.input);

@@ -221,7 +221,7 @@ export class Game {
 
     _resetLevelAttemptState() {
         const levelCfg = LEVELS_REGISTRY[this.currentLevelNumber] ?? LEVELS_REGISTRY[1];
-        const hasHazards = this.currentLevelNumber >= 2;
+        const hasHazards = this.currentLevelNumber >= 2 && this.currentLevelNumber <= 4;
 
         this.pantograph.setNodeCount(levelCfg.nodeCount);
         this.tracing.loadBlueprint(this.currentChallengeIndex, this.currentLevelNumber);
@@ -1307,7 +1307,14 @@ export class Game {
             if (isIntro) {
                 const items = overlayIntroList.querySelectorAll('li');
                 if (items.length >= 3) {
-                    if (this.currentLevelNumber === 4 && bp.isFinale) {
+                    if (this.currentLevelNumber === 5) {
+                        items[0].innerHTML =
+                            'Steer the <strong>6-node master pantograph</strong> (4 glowing relay hubs across 5 alternating stages) via mouse drag or <strong>Arrow / WASD</strong>.';
+                        items[1].innerHTML =
+                            'Press <strong>Space</strong> (or click <strong>Draw: Standby</strong>) to trace the monumental blueprint smoothly at <strong>2.50×</strong> scale.';
+                        items[2].innerHTML =
+                            `Maintain linkage coordination and reach <strong>≥${bp.requiredAccuracy}% accuracy</strong> (2★ ≥90% · 3★ ≥97% within ${bp.parTimeSeconds}s).`;
+                    } else if (this.currentLevelNumber === 4 && bp.isFinale) {
                         items[0].innerHTML =
                             'Complete all <strong>3 sequential stages</strong>: <em>Stage 1: Celestial Outer Ring → Stage 2: The Flooded Gear Network → Stage 3: The Grand Orrery Emblem</em>.';
                         items[1].innerHTML =
@@ -1420,7 +1427,7 @@ export class Game {
             if (hasUnlock) {
                 if (unlockedLevelNum === 5) {
                     unlockBanner.textContent =
-                        'Unlocked: Level 5 — The Flooded Orrery Finale Mastered!';
+                        'Unlocked: Level 5 — The Grand Horology!';
                 } else if (unlockedLevelNum === 4) {
                     unlockBanner.textContent =
                         'Unlocked: Level 4 — The Flooded Orrery!';
@@ -1469,7 +1476,14 @@ export class Game {
                 completeTitle = 'LEVEL 4 COMPLETE — ORRERY FINALE MASTERED';
                 completeSubtitle =
                     `Drowned Celestial Masterpiece complete! ${this.lastAwardedStars}/3 Stars · Level Total: ${levelSummary.totalStars}/${levelSummary.maxStars} Stars · Score ${levelSummary.totalScore}`;
-                completePrimaryText = 'Continue';
+                completePrimaryText = this.progress.isLevelUnlocked(5)
+                    ? 'Enter Level 5'
+                    : 'Continue';
+            } else if (this.currentLevelNumber === 5) {
+                completeTitle = 'LEVEL 5 CHALLENGES COMPLETE';
+                completeSubtitle =
+                    `The Grand Horology calibrated! (${levelSummary.totalStars}/${levelSummary.maxStars} Stars · Score ${levelSummary.totalScore})`;
+                completePrimaryText = 'View Challenges';
             }
         }
 

@@ -78,6 +78,18 @@ export const LEVEL_4_CONFIG = Object.freeze({
     survivalTimeSeconds: Object.freeze([125, 135, 150, 195]),
 });
 
+export const LEVEL_5_CONFIG = Object.freeze({
+    id: 'level-5-the-grand-horology',
+    number: 5,
+    name: 'Level 5 — The Grand Horology',
+    shortName: 'The Grand Horology',
+    difficulty: 'Master',
+    theme: 'grand_horology',
+    nodeCount: 6,
+    requiredAccuracy: 85,
+    totalChallenges: 3,
+});
+
 export const HAZARD_CONFIG = Object.freeze({
     startupGraceSeconds: 3.0,
     waterCycle: Object.freeze({
@@ -994,6 +1006,7 @@ export const LEVELS_REGISTRY = Object.freeze({
     2: LEVEL_2_CONFIG,
     3: LEVEL_3_CONFIG,
     4: LEVEL_4_CONFIG,
+    5: LEVEL_5_CONFIG,
 });
 
 export const SETTINGS_CONFIG = Object.freeze({

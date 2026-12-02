@@ -4,6 +4,7 @@ import {
     LEVEL_2_BLUEPRINTS,
     LEVEL_3_BLUEPRINTS,
     LEVEL_4_BLUEPRINTS,
+    LEVEL_5_BLUEPRINTS,
 } from './blueprint.js';
 import { PROGRESS_CONFIG } from './config.js';
 
@@ -12,6 +13,7 @@ const ALL_CHALLENGES = [
     ...LEVEL_2_BLUEPRINTS,
     ...LEVEL_3_BLUEPRINTS,
     ...LEVEL_4_BLUEPRINTS,
+    ...LEVEL_5_BLUEPRINTS,
 ];
 
 /**
@@ -192,7 +194,12 @@ export class ProgressManager {
             this._challenges[bp.id] = this._defaultRecord(idx === 0);
         });
 
-        [...LEVEL_2_BLUEPRINTS, ...LEVEL_3_BLUEPRINTS, ...LEVEL_4_BLUEPRINTS].forEach((bp) => {
+        [
+            ...LEVEL_2_BLUEPRINTS,
+            ...LEVEL_3_BLUEPRINTS,
+            ...LEVEL_4_BLUEPRINTS,
+            ...LEVEL_5_BLUEPRINTS,
+        ].forEach((bp) => {
             this._challenges[bp.id] = this._defaultRecord(false);
         });
     }
@@ -380,6 +387,10 @@ export class ProgressManager {
             unlockedNextLevelNumber = 4;
         } else if (levelNumber === 4 && levelSummary.allCompleted && !this._unlockedLevels[5]) {
             this._unlockedLevels[5] = true;
+            const firstL5 = LEVEL_5_BLUEPRINTS[0];
+            if (firstL5 && this._challenges[firstL5.id]) {
+                this._challenges[firstL5.id].unlocked = true;
+            }
             unlockedNextLevelNumber = 5;
         }
 
@@ -477,6 +488,9 @@ export class ProgressManager {
             }
             if (this.getLevelSummary(4).allCompleted) {
                 this._unlockedLevels[5] = true;
+            }
+            if (this._unlockedLevels[5] && LEVEL_5_BLUEPRINTS[0]) {
+                this._challenges[LEVEL_5_BLUEPRINTS[0].id].unlocked = true;
             }
         } catch {
             // Keep clean defaults if storage is unavailable or invalid.
