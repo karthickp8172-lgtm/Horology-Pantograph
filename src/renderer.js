@@ -40,8 +40,21 @@ export class Renderer {
         this._coilworksStaticLayer = null;
         this._orreryStaticLayer = null;
         this._grandHorologyStaticLayer = null;
+        this._vignetteLayer = null;
         this._motes = this._createDustMotes(26);
         this.resize();
+    }
+
+    /**
+     * Releases cached offscreen canvases to free GPU/bitmap memory cleanly.
+     */
+    destroy() {
+        this._staticLayer = null;
+        this._risingChamberStaticLayer = null;
+        this._coilworksStaticLayer = null;
+        this._orreryStaticLayer = null;
+        this._grandHorologyStaticLayer = null;
+        this._vignetteLayer = null;
     }
 
     /**
@@ -2363,17 +2376,31 @@ export class Renderer {
         ctx.restore();
     }
 
+    _getVignetteLayer() {
+        if (this._vignetteLayer) {
+            return this._vignetteLayer;
+        }
+        const offscreen = document.createElement('canvas');
+        offscreen.width = this.logicalWidth;
+        offscreen.height = this.logicalHeight;
+        const vctx = offscreen.getContext('2d');
+        if (vctx) {
+            const { centerX, centerY } = WATCH_LAYOUT;
+            const vignette = vctx.createRadialGradient(centerX, centerY, 220, centerX, centerY, 740);
+            vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+            vignette.addColorStop(1, PALETTE.vignetteDark);
+            vctx.fillStyle = vignette;
+            vctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
+        }
+        this._vignetteLayer = offscreen;
+        return offscreen;
+    }
+
     /**
      * @param {CanvasRenderingContext2D} ctx
      */
     _drawVignette(ctx) {
-        const { centerX, centerY } = WATCH_LAYOUT;
-        const vignette = ctx.createRadialGradient(centerX, centerY, 220, centerX, centerY, 740);
-        vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        vignette.addColorStop(1, PALETTE.vignetteDark);
-
-        ctx.fillStyle = vignette;
-        ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
+        ctx.drawImage(this._getVignetteLayer(), 0, 0);
     }
 
     /**
@@ -2513,7 +2540,7 @@ export class Renderer {
 
                 ctx.strokeStyle = 'rgba(123, 224, 160, 0.78)';
                 ctx.lineWidth = 3.2;
-                this._strokePolylines(ctx, sec.strokes.map((pts) => ({ points: pts })));
+                this._strokeRawPointArrays(ctx, sec.strokes);
             }
             ctx.restore();
         }
@@ -2605,6 +2632,24 @@ export class Renderer {
     _strokePolylines(ctx, polylines) {
         for (const poly of polylines) {
             const pts = poly.points;
+            if (pts.length < 2) {
+                continue;
+            }
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < pts.length; i++) {
+                ctx.lineTo(pts[i].x, pts[i].y);
+            }
+            ctx.stroke();
+        }
+    }
+
+    /**
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {Array<Array<{ x: number, y: number }>>} strokes
+     */
+    _strokeRawPointArrays(ctx, strokes) {
+        for (const pts of strokes) {
             if (pts.length < 2) {
                 continue;
             }

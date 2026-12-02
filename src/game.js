@@ -166,6 +166,8 @@ export class Game {
         this.menu.destroy();
         this.settings.destroy();
         this.soundFeedback.destroy();
+        this.hazards.haltAllHazards();
+        this.renderer.destroy();
 
         if (this._uiAbortController) {
             this._uiAbortController.abort();
@@ -285,9 +287,9 @@ export class Game {
             this._advanceFinaleSection();
         } else if (outcome === 'PASS') {
             this._completeBlueprint();
-        } else if (outcome === 'FAIL_LOW_ACCURACY') {
-            this._failBlueprint();
         }
+        // Keep the player in PLAYING on 'FAIL_LOW_ACCURACY' when pausing drawing with Space,
+        // so they can see the accuracy guidance and press C (Clear Trace) or Enter (Check Trace).
     }
 
     clearTrace() {
@@ -883,34 +885,37 @@ export class Game {
 
         this.hud.muteBtn?.addEventListener(
             'click',
-            () => {
+            (event) => {
                 this.toggleMute();
                 this._playUiTick();
+                if (event.detail > 0) this.hud.muteBtn?.blur();
             },
             { signal }
         );
         this.hud.restartBtn?.addEventListener(
             'click',
-            () => {
+            (event) => {
                 if (!this.state.is(GameState.LOADING)) {
                     this._playUiTick();
                     this.startOrRestartPlay();
                 }
+                if (event.detail > 0) this.hud.restartBtn?.blur();
             },
             { signal }
         );
         this.hud.pauseBtn?.addEventListener(
             'click',
-            () => {
+            (event) => {
                 this._playUiTick();
                 this.togglePause();
+                if (event.detail > 0) this.hud.pauseBtn?.blur();
             },
             { signal }
         );
 
         this.hud.primaryActionBtn?.addEventListener(
             'click',
-            () => {
+            (event) => {
                 this._playUiTick();
                 if (this.state.is(GameState.PAUSED)) {
                     this.state.setState(GameState.PLAYING);
@@ -929,6 +934,7 @@ export class Game {
                 } else {
                     this.startOrRestartPlay();
                 }
+                if (event.detail > 0) this.hud.primaryActionBtn?.blur();
             },
             { signal }
         );
@@ -963,12 +969,18 @@ export class Game {
 
         this.hud.scaleDownBtn?.addEventListener(
             'click',
-            () => this.adjustScale(-1),
+            (event) => {
+                this.adjustScale(-1);
+                if (event.detail > 0) this.hud.scaleDownBtn?.blur();
+            },
             { signal }
         );
         this.hud.scaleUpBtn?.addEventListener(
             'click',
-            () => this.adjustScale(1),
+            (event) => {
+                this.adjustScale(1);
+                if (event.detail > 0) this.hud.scaleUpBtn?.blur();
+            },
             { signal }
         );
 

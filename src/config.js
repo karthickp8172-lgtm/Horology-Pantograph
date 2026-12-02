@@ -7,6 +7,7 @@
 export const GAME_CONFIG = Object.freeze({
     title: 'Horology Pantograph',
     subtitle: 'The Art of Mechanical Precision',
+    version: '1.0.0',
     logicalWidth: 1280,
     logicalHeight: 720,
     maxDeltaSeconds: 0.05,
@@ -1750,29 +1751,6 @@ export const MENU_CONFIG = Object.freeze({
         'Trace patterns onto giant walls.',
         'Avoid dangerous mechanical obstacles.',
         'Complete puzzles before environmental hazards become dangerous.',
-    ]),
-    levelPlaceholders: Object.freeze([
-        {
-            id: 'level-1-the-first-tick',
-            name: 'Level 1 — The First Tick',
-            badge: 'Easy · Playable',
-            description: 'Trace the escapement crest inside the antique pocketwatch chamber.',
-            unlocked: true,
-        },
-        {
-            id: 'level-2-upcoming',
-            name: 'Level 2 — Mainspring Vault',
-            badge: 'Coming Later',
-            description: 'Locked for future development phases.',
-            unlocked: false,
-        },
-        {
-            id: 'level-3-upcoming',
-            name: 'Level 3 — Tourbillon Gallery',
-            badge: 'Coming Later',
-            description: 'Locked for future development phases.',
-            unlocked: false,
-        },
     ]),
     credits: Object.freeze({
         title: 'Horology Pantograph',

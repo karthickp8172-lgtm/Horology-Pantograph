@@ -182,6 +182,22 @@ export class SoundFeedback {
     constructor() {
         /** @type {AudioContext | null} */
         this._audioCtx = null;
+        /** @type {Set<number>} */
+        this._timers = new Set();
+        this._destroyed = false;
+    }
+
+    _scheduleTimeout(fn, delayMs) {
+        if (this._destroyed) {
+            return;
+        }
+        const id = window.setTimeout(() => {
+            this._timers.delete(id);
+            if (!this._destroyed) {
+                fn();
+            }
+        }, delayMs);
+        this._timers.add(id);
     }
 
     /**
@@ -206,7 +222,7 @@ export class SoundFeedback {
      */
     playWaterSurgeAlert({ muted, sfxVolume }) {
         this._playTone({ muted, sfxVolume, type: 'sine', freqStart: 440, freqEnd: 295, duration: 0.18, gainPeak: 0.11 });
-        window.setTimeout(() => {
+        this._scheduleTimeout(() => {
             this._playTone({ muted, sfxVolume, type: 'triangle', freqStart: 510, freqEnd: 320, duration: 0.22, gainPeak: 0.095 });
         }, 145);
     }
@@ -265,7 +281,7 @@ export class SoundFeedback {
      */
     playFinaleVictory({ muted, sfxVolume }) {
         this._playTone({ muted, sfxVolume, type: 'triangle', freqStart: 523, freqEnd: 784, duration: 0.28, gainPeak: 0.1 });
-        window.setTimeout(() => {
+        this._scheduleTimeout(() => {
             this._playTone({ muted, sfxVolume, type: 'sine', freqStart: 784, freqEnd: 1046, duration: 0.34, gainPeak: 0.09 });
         }, 120);
     }
@@ -283,7 +299,7 @@ export class SoundFeedback {
             { delay: 430, type: 'triangle', f0: 523.25, f1: 523.25, dur: 0.65, gain: 0.075 },
         ];
         for (const n of notes) {
-            window.setTimeout(() => {
+            this._scheduleTimeout(() => {
                 this._playTone({
                     muted,
                     sfxVolume,
@@ -301,7 +317,7 @@ export class SoundFeedback {
      * @param {{ muted: boolean, sfxVolume: number, type: OscillatorType, freqStart: number, freqEnd: number, duration: number, gainPeak: number }} cfg
      */
     _playTone({ muted, sfxVolume, type, freqStart, freqEnd, duration, gainPeak }) {
-        if (muted || sfxVolume <= 0) {
+        if (this._destroyed || muted || sfxVolume <= 0) {
             return;
         }
 
@@ -331,6 +347,14 @@ export class SoundFeedback {
 
             osc.connect(gain);
             gain.connect(this._audioCtx.destination);
+            osc.onended = () => {
+                try {
+                    osc.disconnect();
+                    gain.disconnect();
+                } catch {
+                    // Safe ignore on already-closed context.
+                }
+            };
             osc.start(now);
             osc.stop(now + duration + 0.015);
         } catch {
@@ -339,6 +363,11 @@ export class SoundFeedback {
     }
 
     destroy() {
+        this._destroyed = true;
+        for (const id of this._timers) {
+            window.clearTimeout(id);
+        }
+        this._timers.clear();
         if (this._audioCtx && typeof this._audioCtx.close === 'function') {
             void this._audioCtx.close().catch(() => {});
             this._audioCtx = null;
