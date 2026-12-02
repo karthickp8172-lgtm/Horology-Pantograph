@@ -289,8 +289,12 @@ export class HazardSystem {
      */
     reset(enabled, levelNumber = 2, challengeIndex = 0) {
         this.enabled = Boolean(enabled);
+        this.halted = false;
         this.levelNumber = levelNumber;
         this.challengeIndex = challengeIndex;
+        this.isGrandFinale = levelNumber === 5 && challengeIndex === 3;
+        this.finaleStage = 0;
+        this.finaleStageElapsed = 0;
         this.waterWaveIndex = 0;
         this.survivalTier = 1;
         this._waterProfile =
@@ -305,10 +309,12 @@ export class HazardSystem {
         const isL4Finale = levelNumber === 4 && challengeIndex === 3;
         const coilConfigs =
             levelNumber === 5
-                ? HAZARD_CONFIG.level5Coils.slice(
-                      0,
-                      Math.min(HAZARD_CONFIG.level5Coils.length, challengeIndex + 3)
-                  )
+                ? (this.isGrandFinale
+                      ? HAZARD_CONFIG.level5Coils
+                      : HAZARD_CONFIG.level5Coils.slice(
+                            0,
+                            Math.min(HAZARD_CONFIG.level5Coils.length, challengeIndex + 3)
+                        ))
                 : levelNumber === 4
                     ? (isL4Finale
                           ? HAZARD_CONFIG.level4Coils
@@ -319,17 +325,19 @@ export class HazardSystem {
                     : levelNumber === 3
                         ? HAZARD_CONFIG.level3Coils
                         : HAZARD_CONFIG.coils;
-        this.maxHazardHits = levelNumber === 5
-            ? (HAZARD_CONFIG.level5MaxHazardHits ?? 8)
-            : isL4Finale
-                ? (HAZARD_CONFIG.level4FinaleMaxHazardHits ?? 7)
-                : levelNumber === 4
-                    ? (HAZARD_CONFIG.level4MaxHazardHits ?? 6)
-                    : isL3Finale
-                        ? (HAZARD_CONFIG.level3FinaleMaxHazardHits ?? 6)
-                        : levelNumber === 3
-                            ? HAZARD_CONFIG.level3MaxHazardHits
-                            : HAZARD_CONFIG.maxHazardHits;
+        this.maxHazardHits = this.isGrandFinale
+            ? (HAZARD_CONFIG.level5FinaleMaxHazardHits ?? 9)
+            : levelNumber === 5
+                ? (HAZARD_CONFIG.level5MaxHazardHits ?? 8)
+                : isL4Finale
+                    ? (HAZARD_CONFIG.level4FinaleMaxHazardHits ?? 7)
+                    : levelNumber === 4
+                        ? (HAZARD_CONFIG.level4MaxHazardHits ?? 6)
+                        : isL3Finale
+                            ? (HAZARD_CONFIG.level3FinaleMaxHazardHits ?? 6)
+                            : levelNumber === 3
+                                ? HAZARD_CONFIG.level3MaxHazardHits
+                                : HAZARD_CONFIG.maxHazardHits;
 
         this.elapsedTime = 0;
         this.obstacleElapsedTime = 0;
@@ -558,7 +566,25 @@ export class HazardSystem {
         }
 
         this.elapsedTime += dt;
-        if (this.levelNumber === 5) {
+        if (this.levelNumber === 5 && this.isGrandFinale) {
+            this.finaleStageElapsed += dt;
+            if (this.finaleStage === 0) {
+                this.hazardTimeScale = 0.85;
+                this.waterTimeScale = 1.0;
+                this.survivalTier = 1;
+            } else if (this.finaleStage === 1) {
+                this.hazardTimeScale = 1.04;
+                this.waterTimeScale = 1.15;
+                this.survivalTier = 2;
+            } else {
+                const rampFrac = Math.min(1, this.finaleStageElapsed / 45);
+                this.hazardTimeScale = 1.12 + rampFrac * 0.26;
+                this.waterTimeScale = 1.24;
+                const prevTier = this.survivalTier;
+                this.survivalTier = rampFrac >= 0.5 ? 4 : 3;
+                events.tierEscalated = this.survivalTier > prevTier;
+            }
+        } else if (this.levelNumber === 5) {
             const dyn = HAZARD_CONFIG.level5DynamicDifficulty;
             const baseScale = dyn?.baseScales?.[this.challengeIndex] ?? 0.96;
             const activeSec = Math.max(0, this.elapsedTime - HAZARD_CONFIG.startupGraceSeconds);
@@ -585,7 +611,13 @@ export class HazardSystem {
         const prevInputSub = this.water.inputSubmerged;
         const prevLeversSub = this.water.leversSubmerged;
         const prevSubmergedSet = new Set(this.water.submergedNodeIds ?? []);
-        events.waterWarned = this._updateWaterCycle(dt * this.waterTimeScale);
+        const holdWaterForStage1 = this.isGrandFinale && this.finaleStage < 1;
+        events.waterWarned = holdWaterForStage1
+            ? false
+            : this._updateWaterCycle(dt * this.waterTimeScale);
+        if (holdWaterForStage1) {
+            this.water.countdownLabel = 'Stage 2 Tide';
+        }
         events.waterMajorWarn =
             events.waterWarned && this.levelNumber >= 5 && (this.water.peakWaterY ?? 600) <= 485;
 
@@ -656,6 +688,50 @@ export class HazardSystem {
         }
         if (Number.isFinite(waterScale)) {
             this.waterTimeScale = Math.max(0.75, Math.min(1.4, waterScale));
+        }
+    }
+
+    /**
+     * Advances the active stage index for stage-gated Finale gauntlets.
+     * @param {number} stageIndex
+     */
+    setFinaleStage(stageIndex = 0) {
+        this.finaleStage = Math.max(0, Math.round(stageIndex));
+        this.finaleStageElapsed = 0;
+    }
+
+    /**
+     * Immediately stops all active hazards, calms floodwater, and disarms all obstacles/coils upon victory.
+     */
+    haltAllHazards() {
+        this.halted = true;
+        this.enabled = false;
+        this.collisionCooldown = 0;
+        this.recoveryStunRemaining = 0;
+        this.shakeRemaining = 0;
+        this.blockedLeverFlash = 0;
+        this.water = {
+            ...this.water,
+            phase: WaterPhase.SAFE,
+            levelRatio: 0,
+            levelPercent: 0,
+            waterY: this._waterProfile.lowWaterY,
+            leversSubmerged: false,
+            inputSubmerged: false,
+            submergedNodeIds: [],
+            submergedControlCount: 0,
+            countdownSeconds: 0,
+            countdownLabel: 'Synchronized',
+        };
+        for (const coil of this.coils) {
+            coil.state = CoilState.RESTING;
+            coil.isDangerous = false;
+            coil.warningPulse = 0;
+        }
+        for (const obs of this.obstacles) {
+            obs.state = ObstacleState.RESTING;
+            obs.isDangerous = false;
+            obs.warningPulse = 0;
         }
     }
 
@@ -769,7 +845,8 @@ export class HazardSystem {
      * @returns {boolean} True if any coil entered WARNING this step.
      */
     _updateCoils(dt) {
-        if (this.elapsedTime < HAZARD_CONFIG.startupGraceSeconds) {
+        const waitForStage2 = this.isGrandFinale && this.finaleStage < 1;
+        if (this.elapsedTime < HAZARD_CONFIG.startupGraceSeconds || waitForStage2) {
             for (const coil of this.coils) {
                 const restPt = evaluateCoilTrackPoint(coil, 0);
                 coil.x = restPt.x;
@@ -855,12 +932,21 @@ export class HazardSystem {
         let warnedType = null;
 
         for (const obs of this.obstacles) {
-            const delay = obs.activationDelay ?? HAZARD_CONFIG.startupGraceSeconds;
-            if (this.elapsedTime < delay) {
+            if (this.isGrandFinale && (obs.minStage ?? 0) > this.finaleStage) {
                 obs.state = ObstacleState.RESTING;
                 obs.isDangerous = false;
                 obs.warningPulse = 0;
-                obs.activationCountdown = delay - this.elapsedTime;
+                continue;
+            }
+            const delay = obs.activationDelay ?? HAZARD_CONFIG.startupGraceSeconds;
+            const stageElapsed = this.isGrandFinale && (obs.minStage ?? 0) > 0
+                ? this.finaleStageElapsed
+                : this.elapsedTime;
+            if (stageElapsed < delay) {
+                obs.state = ObstacleState.RESTING;
+                obs.isDangerous = false;
+                obs.warningPulse = 0;
+                obs.activationCountdown = delay - stageElapsed;
                 continue;
             }
 

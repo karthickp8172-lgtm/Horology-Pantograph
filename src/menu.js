@@ -533,11 +533,12 @@ export class MenuController {
                 this._level5ProgressSummary.textContent =
                     'Complete all 4 Level 4 challenges to unlock.';
             } else if (l5.completedCount > 0) {
+                const masterPrefix = this.progress.isMasterOfTime() ? '★ MASTER OF TIME · ' : '';
                 this._level5ProgressSummary.textContent =
-                    `Completed: ${l5.completedCount}/${l5.totalChallenges} · Stars: ${l5.totalStars}/${l5.maxStars} · Score: ${l5.totalScore}`;
+                    `${masterPrefix}Completed: ${l5.completedCount}/${l5.totalChallenges} · Stars: ${l5.totalStars}/${l5.maxStars} · Score: ${l5.totalScore}`;
             } else {
                 this._level5ProgressSummary.textContent =
-                    'Operate the 6-node grand horology pantograph across 3 cathedral clockwork blueprints.';
+                    'Operate the 6-node grand horology pantograph across 4 cathedral survival & Master of Time stages.';
             }
         }
     }

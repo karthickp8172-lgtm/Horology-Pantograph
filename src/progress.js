@@ -198,6 +198,7 @@ export class ProgressManager {
 
     _initDefaults() {
         this._unlockedLevels = { 1: true, 2: false, 3: false, 4: false, 5: false };
+        this._campaignCompleted = false;
 
         BLUEPRINT_LIBRARY.forEach((bp, idx) => {
             this._challenges[bp.id] = this._defaultRecord(idx === 0);
@@ -206,6 +207,43 @@ export class ProgressManager {
         [...LEVEL_2_BLUEPRINTS, ...LEVEL_3_BLUEPRINTS, ...LEVEL_4_BLUEPRINTS, ...LEVEL_5_BLUEPRINTS].forEach((bp) => {
             this._challenges[bp.id] = this._defaultRecord(false);
         });
+    }
+
+    /**
+     * Returns true when The Grand Horology – Master of Time finale has been completed.
+     * @returns {boolean}
+     */
+    isMasterOfTime() {
+        return Boolean(
+            this._campaignCompleted || this.getChallengeProgress('level-5-ch-4').completed
+        );
+    }
+
+    /**
+     * Aggregates lifetime completion totals across all five levels.
+     */
+    getCampaignSummary() {
+        let completedChallenges = 0;
+        let totalChallenges = 0;
+        let totalStars = 0;
+        let maxStars = 0;
+        let totalScore = 0;
+        for (let lv = 1; lv <= 5; lv++) {
+            const sum = this.getLevelSummary(lv);
+            completedChallenges += sum.completedCount;
+            totalChallenges += sum.totalChallenges;
+            totalStars += sum.totalStars;
+            maxStars += sum.maxStars;
+            totalScore += sum.totalScore;
+        }
+        return {
+            completedChallenges,
+            totalChallenges,
+            totalStars,
+            maxStars,
+            totalScore,
+            masterOfTime: this.isMasterOfTime(),
+        };
     }
 
     /**
@@ -398,6 +436,19 @@ export class ProgressManager {
             unlockedNextLevelNumber = 5;
         }
 
+        if (levelNumber === 5 && bp.id === 'level-5-ch-4') {
+            this._campaignCompleted = true;
+            // Unlock any remaining levels/challenges as Master of Time completion reward.
+            for (let lv = 1; lv <= 5; lv++) {
+                this._unlockedLevels[lv] = true;
+                for (const item of getBlueprintsForLevel(lv)) {
+                    if (this._challenges[item.id]) {
+                        this._challenges[item.id].unlocked = true;
+                    }
+                }
+            }
+        }
+
         this.save();
         return {
             previousBest,
@@ -406,6 +457,7 @@ export class ProgressManager {
             unlockedLevel2: unlockedNextLevelNumber === 2,
             unlockedNextLevelNumber,
             levelAllCompleted: levelSummary.allCompleted,
+            masterOfTime: this.isMasterOfTime(),
         };
     }
 
@@ -431,6 +483,7 @@ export class ProgressManager {
                 this._unlockedLevels[4] = Boolean(parsed.unlockedLevels[4]);
                 this._unlockedLevels[5] = Boolean(parsed.unlockedLevels[5]);
             }
+            this._campaignCompleted = Boolean(parsed.campaignCompleted);
 
             ALL_CHALLENGES.forEach((bp) => {
                 const saved = sourceMap[bp.id];
@@ -471,7 +524,15 @@ export class ProgressManager {
                 }
             });
 
-            // Reconcile sequential level unlocks when prior challenges are already completed.
+            // Reconcile sequential level and per-challenge unlocks across reloads & phase updates.
+            for (let lv = 1; lv <= 5; lv++) {
+                const lvList = getBlueprintsForLevel(lv);
+                for (let idx = 0; idx < lvList.length - 1; idx++) {
+                    if (this._challenges[lvList[idx].id]?.completed && this._challenges[lvList[idx + 1].id]) {
+                        this._challenges[lvList[idx + 1].id].unlocked = true;
+                    }
+                }
+            }
             if (this.getLevelSummary(1).allCompleted) {
                 this._unlockedLevels[2] = true;
             }
@@ -496,6 +557,9 @@ export class ProgressManager {
             if (this._unlockedLevels[5] && LEVEL_5_BLUEPRINTS[0]) {
                 this._challenges[LEVEL_5_BLUEPRINTS[0].id].unlocked = true;
             }
+            if (this._challenges['level-5-ch-4']?.completed) {
+                this._campaignCompleted = true;
+            }
         } catch {
             // Keep clean defaults if storage is unavailable or invalid.
         }
@@ -506,6 +570,7 @@ export class ProgressManager {
             window.localStorage.setItem(
                 PROGRESS_CONFIG.storageKey,
                 JSON.stringify({
+                    campaignCompleted: this._campaignCompleted,
                     unlockedLevels: this._unlockedLevels,
                     challenges: this._challenges,
                 })

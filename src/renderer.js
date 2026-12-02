@@ -193,6 +193,10 @@ export class Renderer {
             this._drawChamberWater(ctx, viewState.hazards, viewState.ambientTime);
         }
 
+        if (viewState.isGrandFinaleVictory && viewState.state === GameState.LEVEL_COMPLETE) {
+            this._drawGrandFinaleCelebration(ctx, viewState);
+        }
+
         if (viewState.sectionNotice && viewState.state === GameState.PLAYING) {
             this._drawSectionNotice(ctx, viewState.sectionNotice);
         }
@@ -1410,9 +1414,10 @@ export class Renderer {
         // Sweeping monumental brass clock hands behind main dial center (820, 295)
         ctx.save();
         ctx.translate(820, 295);
-        const hrAngle = viewState.clockTime * 0.08 - Math.PI * 0.3;
-        const minAngle = viewState.clockTime * 0.34 - Math.PI * 0.75;
-        ctx.strokeStyle = 'rgba(248, 223, 156, 0.36)';
+        const isVictory = Boolean(viewState.isGrandFinaleVictory);
+        const hrAngle = viewState.clockTime * (isVictory ? 0.24 : 0.08) - Math.PI * 0.3;
+        const minAngle = viewState.clockTime * (isVictory ? 0.92 : 0.34) - Math.PI * 0.75;
+        ctx.strokeStyle = isVictory ? 'rgba(255, 236, 175, 0.78)' : 'rgba(248, 223, 156, 0.36)';
         ctx.lineCap = 'round';
         ctx.lineWidth = 7;
         ctx.beginPath();
@@ -1420,7 +1425,7 @@ export class Renderer {
         ctx.lineTo(Math.cos(hrAngle) * 112, Math.sin(hrAngle) * 112);
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(235, 190, 107, 0.44)';
+        ctx.strokeStyle = isVictory ? 'rgba(255, 222, 132, 0.85)' : 'rgba(235, 190, 107, 0.44)';
         ctx.lineWidth = 4.5;
         ctx.beginPath();
         ctx.moveTo(-Math.cos(minAngle) * 28, -Math.sin(minAngle) * 28);
@@ -1546,6 +1551,76 @@ export class Renderer {
 
         this._grandHorologyStaticLayer = offscreen;
         return offscreen;
+    }
+
+    /**
+     * Renders celebratory radial sunbeams, synchronized gold halos, and ember bursts
+     * after completing The Grand Horology – Master of Time.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {object} viewState
+     */
+    _drawGrandFinaleCelebration(ctx, viewState) {
+        const cx = 820;
+        const cy = 295;
+        const t = viewState.ambientTime;
+
+        ctx.save();
+        // Rotating imperial sunburst beams behind dial
+        ctx.translate(cx, cy);
+        for (let i = 0; i < 12; i++) {
+            const angle = (i / 12) * Math.PI * 2 + t * 0.14;
+            const beamAlpha = 0.06 + 0.04 * Math.sin(t * 2.2 + i);
+            ctx.fillStyle = `rgba(248, 223, 156, ${beamAlpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, 320, angle - 0.08, angle + 0.08);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // Synchronized harmonic aura rings
+        for (const [r, speed, alphaBase] of [
+            [148, 2.0, 0.34],
+            [208, -1.6, 0.28],
+            [264, 1.2, 0.2],
+        ]) {
+            const pulse = 0.5 + 0.5 * Math.sin(t * 2.6 + r);
+            ctx.strokeStyle = `rgba(255, 224, 138, ${(alphaBase + pulse * 0.22).toFixed(3)})`;
+            ctx.lineWidth = 2.2;
+            ctx.setLineDash([12, 8]);
+            ctx.save();
+            ctx.rotate(t * speed * 0.22);
+            ctx.beginPath();
+            ctx.arc(0, 0, r + pulse * 5, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+        ctx.setLineDash([]);
+
+        // Orbiting celebration sparks around chamber dial
+        for (let i = 0; i < 18; i++) {
+            const a = (i / 18) * Math.PI * 2 + t * 0.75;
+            const r = 135 + ((i * 29 + t * 36) % 145);
+            const sx = Math.cos(a) * r;
+            const sy = Math.sin(a) * r;
+            const sparkAlpha = 0.35 + 0.55 * Math.abs(Math.sin(t * 3 + i));
+            ctx.fillStyle = `rgba(255, 232, 160, ${sparkAlpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 2.4 + (i % 3) * 0.8, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+
+        // Any active burst sparks from HazardSystem celebration
+        ctx.save();
+        for (const s of viewState.hazards?.sparks ?? []) {
+            const alpha = Math.max(0, s.life / Math.max(0.01, s.maxLife));
+            ctx.fillStyle = `rgba(255, 222, 128, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, 3.2 * alpha + 1, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
     }
 
     /**

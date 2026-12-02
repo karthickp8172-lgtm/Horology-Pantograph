@@ -260,7 +260,7 @@ export class SoundFeedback {
     }
 
     /**
-     * Plays a resonant brass arpeggio fanfare when conquering the Level 3 Finale.
+     * Plays a resonant brass arpeggio fanfare when conquering a chamber Finale.
      * @param {{ muted: boolean, sfxVolume: number }} options
      */
     playFinaleVictory({ muted, sfxVolume }) {
@@ -268,6 +268,33 @@ export class SoundFeedback {
         window.setTimeout(() => {
             this._playTone({ muted, sfxVolume, type: 'sine', freqStart: 784, freqEnd: 1046, duration: 0.34, gainPeak: 0.09 });
         }, 120);
+    }
+
+    /**
+     * Plays the Grand Horology Master of Time harmonic brass fanfare upon winning the Final Challenge.
+     * @param {{ muted: boolean, sfxVolume: number }} options
+     */
+    playMasterOfTimeFanfare({ muted, sfxVolume }) {
+        const notes = [
+            { delay: 0, type: 'triangle', f0: 523.25, f1: 523.25, dur: 0.26, gain: 0.1 },
+            { delay: 140, type: 'triangle', f0: 659.25, f1: 659.25, dur: 0.26, gain: 0.1 },
+            { delay: 280, type: 'triangle', f0: 783.99, f1: 783.99, dur: 0.3, gain: 0.105 },
+            { delay: 430, type: 'sine', f0: 1046.5, f1: 1046.5, dur: 0.65, gain: 0.12 },
+            { delay: 430, type: 'triangle', f0: 523.25, f1: 523.25, dur: 0.65, gain: 0.075 },
+        ];
+        for (const n of notes) {
+            window.setTimeout(() => {
+                this._playTone({
+                    muted,
+                    sfxVolume,
+                    type: n.type,
+                    freqStart: n.f0,
+                    freqEnd: n.f1,
+                    duration: n.dur,
+                    gainPeak: n.gain,
+                });
+            }, n.delay);
+        }
     }
 
     /**

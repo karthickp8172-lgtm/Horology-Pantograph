@@ -1248,6 +1248,188 @@ export const LEVEL_5_BLUEPRINTS = Object.freeze([
             },
         ],
     },
+    {
+        id: 'level-5-ch-4',
+        levelNumber: 5,
+        challengeNumber: 4,
+        isFinale: true,
+        title: 'The Grand Horology – Master of Time',
+        name: 'Level 5 · Finale — The Grand Horology – Master of Time',
+        difficulty: 'Finale',
+        toleranceLevel: 'Imperial',
+        description:
+            'Final Mission: calibrate all three connected cathedral stages with the six-node mechanism and conquer The Grand Horology.',
+        recommendedScale: 2.5,
+        miniCenter: { x: 460, y: 400 },
+        requiredAccuracy: 85,
+        toleranceRadius: 14,
+        parTimeSeconds: 150,
+        maxCorrections: 6,
+        sections: [
+            {
+                id: 'grand-finale-sec-1',
+                sectionNumber: 1,
+                title: 'Stage 1: The Eternal Gear',
+                requiredAccuracy: 85,
+                hazardSpeedScale: 0.85,
+                waterSpeedScale: 0.0,
+                shapes: [
+                    {
+                        type: 'polygon',
+                        points: buildGearPolygon(0, 0, 0.94, 0.78, 14),
+                    },
+                    {
+                        type: 'circle',
+                        cx: 0,
+                        cy: 0,
+                        r: 0.64,
+                        segments: 38,
+                    },
+                    {
+                        type: 'line',
+                        from: { x: 0, y: -0.78 },
+                        to: { x: 0, y: -0.56 },
+                    },
+                    {
+                        type: 'line',
+                        from: { x: 0.78, y: 0 },
+                        to: { x: 0.56, y: 0 },
+                    },
+                    {
+                        type: 'line',
+                        from: { x: 0, y: 0.78 },
+                        to: { x: 0, y: 0.56 },
+                    },
+                    {
+                        type: 'line',
+                        from: { x: -0.78, y: 0 },
+                        to: { x: -0.56, y: 0 },
+                    },
+                ],
+            },
+            {
+                id: 'grand-finale-sec-2',
+                sectionNumber: 2,
+                title: 'Stage 2: The Drowning Clock',
+                requiredAccuracy: 90,
+                hazardSpeedScale: 1.04,
+                waterSpeedScale: 1.15,
+                shapes: [
+                    {
+                        type: 'polygon',
+                        points: buildGearPolygon(-0.34, 0, 0.32, 0.22, 8),
+                    },
+                    {
+                        type: 'polygon',
+                        points: buildGearPolygon(0.34, 0, 0.32, 0.22, 8),
+                    },
+                    {
+                        type: 'arc',
+                        cx: 0,
+                        cy: 0,
+                        r: 0.56,
+                        startAngle: -Math.PI * 0.78,
+                        endAngle: -Math.PI * 0.22,
+                        segments: 22,
+                    },
+                    {
+                        type: 'arc',
+                        cx: 0,
+                        cy: 0,
+                        r: 0.56,
+                        startAngle: Math.PI * 0.22,
+                        endAngle: Math.PI * 0.78,
+                        segments: 22,
+                    },
+                    {
+                        type: 'line',
+                        from: { x: -0.64, y: 0 },
+                        to: { x: 0.64, y: 0 },
+                    },
+                ],
+            },
+            {
+                id: 'grand-finale-sec-3',
+                sectionNumber: 3,
+                title: 'Stage 3: The Master of Time',
+                requiredAccuracy: 88,
+                hazardSpeedScale: 1.12,
+                waterSpeedScale: 1.24,
+                shapes: [
+                    {
+                        type: 'polygon',
+                        points: Array.from({ length: 8 }, (_, idx) => {
+                            const a = (idx / 8) * Math.PI * 2 - Math.PI * 0.5;
+                            return { x: Math.cos(a) * 0.52, y: Math.sin(a) * 0.52 };
+                        }),
+                    },
+                    {
+                        type: 'polygon',
+                        points: buildGearPolygon(0, 0, 0.42, 0.31, 12),
+                    },
+                    {
+                        type: 'polygon',
+                        points: [
+                            { x: 0, y: -0.44 },
+                            { x: 0.1, y: -0.14 },
+                            { x: 0.34, y: -0.34 },
+                            { x: 0.14, y: -0.1 },
+                            { x: 0.44, y: 0 },
+                            { x: 0.14, y: 0.1 },
+                            { x: 0.34, y: 0.34 },
+                            { x: 0.1, y: 0.14 },
+                            { x: 0, y: 0.44 },
+                            { x: -0.1, y: 0.14 },
+                            { x: -0.34, y: 0.34 },
+                            { x: -0.14, y: 0.1 },
+                            { x: -0.44, y: 0 },
+                            { x: -0.14, y: -0.1 },
+                            { x: -0.34, y: -0.34 },
+                            { x: -0.1, y: -0.14 },
+                        ],
+                    },
+                    {
+                        type: 'circle',
+                        cx: 0,
+                        cy: 0,
+                        r: 0.14,
+                        segments: 18,
+                    },
+                    {
+                        type: 'line',
+                        from: { x: -0.48, y: -0.48 },
+                        to: { x: 0.48, y: 0.48 },
+                    },
+                    {
+                        type: 'line',
+                        from: { x: -0.48, y: 0.48 },
+                        to: { x: 0.48, y: -0.48 },
+                    },
+                ],
+            },
+        ],
+        shapes: [
+            {
+                type: 'polygon',
+                points: buildGearPolygon(0, 0, 0.94, 0.78, 14),
+            },
+            {
+                type: 'polygon',
+                points: buildGearPolygon(-0.34, 0, 0.32, 0.22, 8),
+            },
+            {
+                type: 'polygon',
+                points: buildGearPolygon(0.34, 0, 0.32, 0.22, 8),
+            },
+            {
+                type: 'circle',
+                cx: 0,
+                cy: 0,
+                r: 0.14,
+                segments: 16,
+            },
+        ],
+    },
 ]);
 
 export const LEVEL_BLUEPRINTS = Object.freeze({

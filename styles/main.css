@@ -1090,6 +1090,25 @@ body {
     pointer-events: none;
 }
 
+.state-overlay.is-grand-finale {
+    background: radial-gradient(circle at 64% 42%, rgba(72, 48, 16, 0.24) 0%, rgba(10, 7, 4, 0.68) 100%);
+    backdrop-filter: blur(1px);
+}
+
+.state-overlay.is-grand-finale .overlay-card {
+    background: linear-gradient(160deg, rgba(46, 31, 14, 0.9) 0%, rgba(18, 12, 6, 0.93) 100%);
+    border-color: rgba(255, 224, 142, 0.85);
+    box-shadow:
+        0 24px 64px rgba(0, 0, 0, 0.82),
+        0 0 48px rgba(248, 212, 118, 0.35),
+        inset 0 0 0 1px rgba(255, 240, 195, 0.2);
+}
+
+.state-overlay.is-grand-finale .overlay-title {
+    color: #fff2c4;
+    text-shadow: 0 0 18px rgba(248, 212, 118, 0.55);
+}
+
 .overlay-card {
     width: min(94%, 560px);
     max-height: calc(100% - 1rem);
@@ -1187,6 +1206,10 @@ body {
     display: flex;
     flex-direction: column;
     gap: 0.12rem;
+}
+
+.stat-pill[hidden] {
+    display: none;
 }
 
 .stat-label {

@@ -90,6 +90,7 @@ export class Game {
         this.lastUnlockedLevel2 = false;
         this.lastUnlockedNextLevelNumber = null;
         this.lastLevelAllCompleted = false;
+        this.isGrandFinaleVictory = false;
         this.sectionNotice = null;
 
         this._isRunning = false;
@@ -242,6 +243,7 @@ export class Game {
         this.lastUnlockedLevel2 = false;
         this.lastUnlockedNextLevelNumber = null;
         this.lastLevelAllCompleted = false;
+        this.isGrandFinaleVictory = false;
         this.sectionNotice = null;
         this.cameraOffset.x = 0;
         this.cameraOffset.y = 0;
@@ -324,6 +326,7 @@ export class Game {
             this._completeBlueprint();
             return;
         }
+        this.hazards.setFinaleStage(this.tracing.activeSectionIndex);
         this.hazards.setHazardTimeScale(
             nextMeta.hazardSpeedScale ?? 1.0,
             nextMeta.waterSpeedScale ?? 1.0
@@ -414,7 +417,20 @@ export class Game {
         this.lastUnlockedNextLevelNumber = savedResult.unlockedNextLevelNumber ?? null;
         this.lastLevelAllCompleted = savedResult.levelAllCompleted;
 
-        if (bp.isFinale) {
+        const isGrandHorologyFinale = this.currentLevelNumber === 5 && bp.isFinale;
+        this.isGrandFinaleVictory = isGrandHorologyFinale;
+
+        if (isGrandHorologyFinale) {
+            this.hazards.haltAllHazards();
+            this.cameraOffset.x = 0;
+            this.cameraOffset.y = 0;
+            this.hazards.spawnCelebrationBurst(bp.targetCenter.x, bp.targetCenter.y, 44);
+            this.hazards.spawnCelebrationBurst(this.pantograph.input.x, this.pantograph.input.y, 20);
+            this.soundFeedback.playMasterOfTimeFanfare({
+                muted: this.session.muted,
+                sfxVolume: this.settings.get().sfxVolume,
+            });
+        } else if (bp.isFinale) {
             this.hazards.spawnCelebrationBurst(bp.targetCenter.x, bp.targetCenter.y, 34);
             this.soundFeedback.playFinaleVictory({
                 muted: this.session.muted,
@@ -683,7 +699,12 @@ export class Game {
             this._updatePantographControls(dt);
             this._updateCameraInspection(dt);
         } else if (this.state.is(GameState.LEVEL_COMPLETE)) {
-            this.clockTime += dt * 0.2;
+            if (this.isGrandFinaleVictory) {
+                this.clockTime += dt * 2.1;
+                this.hazards._updateSparks(dt);
+            } else {
+                this.clockTime += dt * 0.2;
+            }
         }
 
         this._updateLiveTelemetry();
@@ -709,6 +730,8 @@ export class Game {
             tracing: this.tracing.getRenderState(),
             hazards: this.hazards.getRenderState(),
             sectionNotice: this.sectionNotice,
+            isGrandFinaleVictory:
+                this.isGrandFinaleVictory && this.state.is(GameState.LEVEL_COMPLETE),
         });
     }
 
@@ -1268,6 +1291,8 @@ export class Game {
             statCorrections,
             statStagesPill,
             statStages,
+            statCollisionsPill,
+            statCollisions,
             statTime,
             scoreBreakdown,
             bdBase,
@@ -1334,6 +1359,7 @@ export class Game {
 
         if (isPlaying || isMenu) {
             overlay.classList.add('is-hidden');
+            overlay.classList.remove('is-grand-finale');
             return;
         }
 
@@ -1342,7 +1368,10 @@ export class Game {
         const isComplete = this.state.is(GameState.LEVEL_COMPLETE);
         const isFailed = this.state.is(GameState.GAME_OVER);
         const bp = this.tracing.blueprint;
+        const isGrandFinale = this.currentLevelNumber === 5 && bp.isFinale;
         const savedRecord = this.progress.getChallengeProgress(bp.id);
+
+        overlay.classList.toggle('is-grand-finale', isComplete && isGrandFinale);
 
         if (overlayStars) {
             overlayStars.hidden = !isComplete;
@@ -1357,7 +1386,14 @@ export class Game {
             if (isIntro) {
                 const items = overlayIntroList.querySelectorAll('li');
                 if (items.length >= 3) {
-                    if (this.currentLevelNumber === 5) {
+                    if (isGrandFinale) {
+                        items[0].innerHTML =
+                            'Master all <strong>3 cathedral stages</strong> with the <strong>6-node pantograph</strong>: <em>Stage 1: The Eternal Gear (≥85%) → Stage 2: The Drowning Clock (≥90%) → Stage 3: The Master of Time</em>.';
+                        items[1].innerHTML =
+                            'Progress from moderate clockwork barriers through rapidly rising floodwater & mainspring coils into the full synchronized hazard gauntlet.';
+                        items[2].innerHTML =
+                            `Final Rating: <strong>1★ Complete</strong> · <strong>2★ ≥90%</strong> · <strong>3★ ≥97% within ${bp.parTimeSeconds}s</strong>.`;
+                    } else if (this.currentLevelNumber === 5) {
                         items[0].innerHTML =
                             'Steer the <strong>6-node master pantograph</strong> via mouse drag or <strong>Arrow / WASD</strong>; watch surging <strong>variable tides</strong> that dynamically lock submerged controls.';
                         items[1].innerHTML =
@@ -1416,10 +1452,16 @@ export class Game {
             if (statScore) statScore.textContent = String(this.session.score);
             if (statBestAccuracy) {
                 const prevBest = this.lastPreviousBest;
-                statBestAccuracy.textContent =
-                    isComplete && prevBest && prevBest.completed
-                        ? `${prevBest.bestAccuracy}% (${prevBest.bestScore})`
-                        : `${savedRecord.bestAccuracy}%`;
+                if (isGrandFinale && isComplete) {
+                    const bestAcc = Math.max(savedRecord.bestAccuracy, this.tracing.accuracyPercent);
+                    const bestScore = Math.max(savedRecord.bestScore, this.session.score);
+                    statBestAccuracy.textContent = `${bestAcc}% (${bestScore})`;
+                } else {
+                    statBestAccuracy.textContent =
+                        isComplete && prevBest && prevBest.completed
+                            ? `${prevBest.bestAccuracy}% (${prevBest.bestScore})`
+                            : `${savedRecord.bestAccuracy}%`;
+                }
             }
             if (statCorrections) statCorrections.textContent = String(this.tracing.correctionCount);
             if (statStagesPill) {
@@ -1430,6 +1472,13 @@ export class Game {
                         ? bp.sections.length
                         : this.tracing.completedSections.length;
                     statStages.textContent = `${doneCount}/${bp.sections.length}`;
+                }
+            }
+            if (statCollisionsPill) {
+                const showHits = this.currentLevelNumber >= 2;
+                statCollisionsPill.hidden = !showHits;
+                if (showHits && statCollisions) {
+                    statCollisions.textContent = String(this.hazards.hazardHits);
                 }
             }
             if (statTime) statTime.textContent = formatTimer(this.session.elapsedSeconds);
@@ -1475,10 +1524,15 @@ export class Game {
                 this.lastUnlockedNextLevelNumber ?? (this.lastUnlockedLevel2 ? 2 : null);
             const hasUnlock =
                 isComplete &&
-                (this.lastUnlockedNextIndex !== null || unlockedLevelNum !== null);
+                (isGrandFinale ||
+                    this.lastUnlockedNextIndex !== null ||
+                    unlockedLevelNum !== null);
             unlockBanner.hidden = !hasUnlock;
             if (hasUnlock) {
-                if (unlockedLevelNum === 5) {
+                if (isGrandFinale) {
+                    unlockBanner.textContent =
+                        'Unlocked Commendation: MASTER OF TIME · All Chambers & Archives Complete!';
+                } else if (unlockedLevelNum === 5) {
                     unlockBanner.textContent =
                         'Unlocked: Level 5 — The Grand Horology!';
                 } else if (unlockedLevelNum === 4) {
@@ -1533,9 +1587,12 @@ export class Game {
                     ? 'Enter Level 5'
                     : 'Continue';
             } else if (this.currentLevelNumber === 5) {
-                completeTitle = 'LEVEL 5 — EXTREME SURVIVAL COMPLETE';
+                const campaign = this.progress.getCampaignSummary();
+                completeTitle = 'MASTER OF TIME';
                 completeSubtitle =
-                    `Mastered all three 6-node extreme survival blueprints! (${levelSummary.totalStars}/${levelSummary.maxStars} Stars · Score ${levelSummary.totalScore})`;
+                    `The Grand Horology synchronized across 3/3 Finale stages! ` +
+                    `${this.lastAwardedStars}/3 Stars · Collisions: ${this.hazards.hazardHits} · ` +
+                    `Campaign: ${campaign.totalStars}/${campaign.maxStars} Stars · Score ${campaign.totalScore}`;
                 completePrimaryText = 'View Challenges';
             }
         }
@@ -1552,12 +1609,16 @@ export class Game {
                 showSecondary: false,
             },
             [GameState.LEVEL_INTRO]: {
-                eyebrow: `Level ${levelCfg.number} · Challenge ${bp.challengeNumber} of ${levelList.length} (${bp.difficulty})`,
+                eyebrow: isGrandFinale
+                    ? 'Final Challenge · 6-Node Grand Horology'
+                    : `Level ${levelCfg.number} · Challenge ${bp.challengeNumber} of ${levelList.length} (${bp.difficulty})`,
                 title: bp.title.toUpperCase(),
                 subtitle: savedRecord.completed
                     ? `${bp.description} Best: ${savedRecord.bestAccuracy}% · Score: ${savedRecord.bestScore} (${savedRecord.bestStars}/3 Gears)`
                     : `${bp.description} Required Accuracy: ≥ ${bp.requiredAccuracy}%.`,
-                primaryText: `Begin Challenge ${bp.challengeNumber}`,
+                primaryText: isGrandFinale
+                    ? 'Start Final Challenge'
+                    : `Begin Challenge ${bp.challengeNumber}`,
                 showPrimary: true,
                 showReplay: false,
                 showChallenges: true,
@@ -1574,7 +1635,9 @@ export class Game {
                 showSecondary: true,
             },
             [GameState.LEVEL_COMPLETE]: {
-                eyebrow: `${levelCfg.name} · Ch.${bp.challengeNumber}`,
+                eyebrow: isGrandFinale
+                    ? 'The Grand Horology Synchronized · Chronometer Complete'
+                    : `${levelCfg.name} · Ch.${bp.challengeNumber}`,
                 title: completeTitle,
                 subtitle: completeSubtitle,
                 primaryText: completePrimaryText,

@@ -75,6 +75,8 @@ function bootstrap() {
             statCorrections: document.getElementById('stat-corrections'),
             statStagesPill: document.getElementById('stat-stages-pill'),
             statStages: document.getElementById('stat-stages'),
+            statCollisionsPill: document.getElementById('stat-collisions-pill'),
+            statCollisions: document.getElementById('stat-collisions'),
             statTime: document.getElementById('stat-time'),
             scoreBreakdown: document.getElementById('overlay-score-breakdown'),
             bdBase: document.getElementById('bd-base'),
