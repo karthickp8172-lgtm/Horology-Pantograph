@@ -44,6 +44,17 @@ export function calculateGearStars(
     return 1;
 }
 
+export function normalizeBonusObjectives(raw = {}) {
+    return {
+        accuracyTarget: Boolean(raw.accuracyTarget),
+        limitedCorrections: Boolean(raw.limitedCorrections),
+        withinParTime: Boolean(raw.withinParTime),
+        noHazardHits: Boolean(raw.noHazardHits),
+        highAccuracy95: Boolean(raw.highAccuracy95),
+        noControlNodeLoss: Boolean(raw.noControlNodeLoss),
+    };
+}
+
 /**
  * Evaluates mandatory and optional precision performance objectives for a challenge.
  * @param {{
@@ -53,6 +64,8 @@ export function calculateGearStars(
  *   maxCorrections: number,
  *   elapsedSeconds: number,
  *   parTimeSeconds: number,
+ *   hazardHits?: number,
+ *   lostControlNodeAccess?: boolean,
  * }} metrics
  */
 export function evaluatePerformanceObjectives({
@@ -62,6 +75,8 @@ export function evaluatePerformanceObjectives({
     maxCorrections = 3,
     elapsedSeconds,
     parTimeSeconds,
+    hazardHits = 0,
+    lostControlNodeAccess = false,
 }) {
     const accuracyMinTarget = Math.max(85, requiredAccuracy);
     return {
@@ -69,6 +84,9 @@ export function evaluatePerformanceObjectives({
         accuracyBonusMet: accuracyPercent >= accuracyMinTarget,
         limitedCorrectionsMet: correctionCount <= maxCorrections,
         withinParTimeMet: elapsedSeconds <= parTimeSeconds,
+        noHazardHitsMet: hazardHits === 0,
+        highAccuracy95Met: accuracyPercent >= 95,
+        noControlNodeLossMet: !lostControlNodeAccess,
     };
 }
 
@@ -163,11 +181,7 @@ export class ProgressManager {
             bestTimeSeconds: null,
             bestCorrections: null,
             bestEndpointAccuracy: 0,
-            bonusObjectives: {
-                accuracyTarget: false,
-                limitedCorrections: false,
-                withinParTime: false,
-            },
+            bonusObjectives: normalizeBonusObjectives(),
         };
     }
 
@@ -205,11 +219,7 @@ export class ProgressManager {
         }
         return {
             ...entry,
-            bonusObjectives: {
-                accuracyTarget: Boolean(entry.bonusObjectives?.accuracyTarget),
-                limitedCorrections: Boolean(entry.bonusObjectives?.limitedCorrections),
-                withinParTime: Boolean(entry.bonusObjectives?.withinParTime),
-            },
+            bonusObjectives: normalizeBonusObjectives(entry.bonusObjectives),
         };
     }
 
@@ -312,11 +322,14 @@ export class ProgressManager {
                 : Math.min(previousBest.bestCorrections, safeCorrections);
 
         const prevBonuses = previousBest.bonusObjectives ?? {};
-        const mergedBonuses = {
-            accuracyTarget: Boolean(prevBonuses.accuracyTarget || objectives?.accuracyBonusMet || safeAcc >= 85),
-            limitedCorrections: Boolean(prevBonuses.limitedCorrections || objectives?.limitedCorrectionsMet),
-            withinParTime: Boolean(prevBonuses.withinParTime || objectives?.withinParTimeMet),
-        };
+        const mergedBonuses = normalizeBonusObjectives({
+            accuracyTarget: prevBonuses.accuracyTarget || objectives?.accuracyBonusMet || safeAcc >= 85,
+            limitedCorrections: prevBonuses.limitedCorrections || objectives?.limitedCorrectionsMet,
+            withinParTime: prevBonuses.withinParTime || objectives?.withinParTimeMet,
+            noHazardHits: prevBonuses.noHazardHits || objectives?.noHazardHitsMet,
+            highAccuracy95: prevBonuses.highAccuracy95 || objectives?.highAccuracy95Met || safeAcc >= 95,
+            noControlNodeLoss: prevBonuses.noControlNodeLoss || objectives?.noControlNodeLossMet,
+        });
 
         this._challenges[bp.id] = {
             unlocked: true,
@@ -434,11 +447,7 @@ export class ProgressManager {
                         bestEndpointAccuracy: Number.isFinite(Number(saved.bestEndpointAccuracy))
                             ? Math.max(0, Math.min(100, Math.round(Number(saved.bestEndpointAccuracy))))
                             : 0,
-                        bonusObjectives: {
-                            accuracyTarget: Boolean(savedBonuses.accuracyTarget),
-                            limitedCorrections: Boolean(savedBonuses.limitedCorrections),
-                            withinParTime: Boolean(savedBonuses.withinParTime),
-                        },
+                        bonusObjectives: normalizeBonusObjectives(savedBonuses),
                     };
                 }
             });

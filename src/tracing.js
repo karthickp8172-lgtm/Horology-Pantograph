@@ -346,13 +346,22 @@ export class TracingEngine {
 
         let reason = 'complete';
         let passed = true;
+        let evaluatedAccuracy = this.accuracyPercent;
 
         if (this.totalUserPoints < 2) {
             passed = false;
             reason = 'no_trace';
-        } else if (coverage < BLUEPRINT_CONFIG.completionCoverageThreshold) {
+            evaluatedAccuracy = 0;
+        } else if (coverage < BLUEPRINT_CONFIG.completionCoverageThreshold || this.hasSkippedSection) {
             passed = false;
             reason = 'missing_sections';
+            // Do not award unearned full accuracy when blueprint sections remain incomplete.
+            const completionRatio = Math.max(
+                0,
+                Math.min(1, coverage / Math.max(0.01, BLUEPRINT_CONFIG.completionCoverageThreshold))
+            );
+            evaluatedAccuracy = Math.round(checkAcc * completionRatio);
+            this.accuracyPercent = evaluatedAccuracy;
         } else if (checkAcc < requiredAcc) {
             passed = false;
             reason = 'low_accuracy';
@@ -366,7 +375,7 @@ export class TracingEngine {
             passed,
             reason,
             progressPercent: this.progressPercent,
-            accuracyPercent: this.accuracyPercent,
+            accuracyPercent: evaluatedAccuracy,
             sectionProgressPercent: this.sectionProgressPercent,
             sectionAccuracyPercent: this.sectionAccuracyPercent,
             endpointAccuracyPercent: this.endpointAccuracyPercent,
@@ -388,7 +397,7 @@ export class TracingEngine {
             return null;
         }
         const coverage = this.coveredSamples / this.totalSamples;
-        if (coverage < BLUEPRINT_CONFIG.completionCoverageThreshold) {
+        if (coverage < BLUEPRINT_CONFIG.completionCoverageThreshold || this.hasSkippedSection) {
             return null;
         }
 
@@ -502,6 +511,7 @@ export class TracingEngine {
     _recomputeSectionMetrics() {
         const totalPolys = this.blueprint.targetPolylines.length;
         this.sectionsTotal = totalPolys;
+        this.hasSkippedSection = false;
         if (totalPolys === 0) {
             this.missingSectionCount = 0;
             this.sectionsCompleted = 0;
@@ -519,14 +529,19 @@ export class TracingEngine {
 
         let completed = 0;
         let missing = 0;
+        let skipped = false;
         for (const c of counts) {
             if (c.total === 0) continue;
             const ratio = c.covered / c.total;
             if (ratio >= 0.78) completed++;
             else missing++;
+            if (c.total >= 4 && ratio < 0.5) {
+                skipped = true;
+            }
         }
         this.sectionsCompleted = completed;
         this.missingSectionCount = missing;
+        this.hasSkippedSection = skipped;
     }
 
     _updateCorrectionCount() {

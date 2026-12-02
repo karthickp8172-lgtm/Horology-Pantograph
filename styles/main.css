@@ -1225,6 +1225,34 @@ body {
     font-weight: 600;
 }
 
+.bonus-objectives {
+    margin: 0.55rem auto 0;
+    width: min(100%, 390px);
+    padding: 0.45rem 0.7rem;
+    list-style: none;
+    border-radius: 8px;
+    border: 1px solid rgba(212, 168, 88, 0.24);
+    background: rgba(14, 10, 6, 0.75);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.26rem 0.55rem;
+    text-align: left;
+    font-size: 0.69rem;
+}
+
+.bonus-objectives[hidden] {
+    display: none;
+}
+
+.bonus-objectives li {
+    color: var(--text-muted);
+}
+
+.bonus-objectives li.is-met {
+    color: #9beeb9;
+    font-weight: 600;
+}
+
 .unlock-banner {
     margin-top: 0.6rem;
     padding: 0.35rem 0.7rem;

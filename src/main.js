@@ -77,6 +77,7 @@ function bootstrap() {
             bdEndpoint: document.getElementById('bd-endpoint'),
             bdTime: document.getElementById('bd-time'),
             bdCorrections: document.getElementById('bd-corrections'),
+            overlayObjectives: document.getElementById('overlay-objectives'),
             unlockBanner: document.getElementById('overlay-unlock-banner'),
             primaryActionBtn: /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-primary-action')),
             replayActionBtn: /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-replay-action')),

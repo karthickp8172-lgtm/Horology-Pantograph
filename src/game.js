@@ -83,6 +83,8 @@ export class Game {
         this.survivalTimeLimit = null;
         this.lastAwardedStars = 0;
         this.lastScoreBreakdown = null;
+        this.lastObjectives = null;
+        this.lostControlNodeAccess = false;
         this.lastPreviousBest = null;
         this.lastUnlockedNextIndex = null;
         this.lastUnlockedLevel2 = false;
@@ -219,7 +221,7 @@ export class Game {
 
     _resetLevelAttemptState() {
         const levelCfg = LEVELS_REGISTRY[this.currentLevelNumber] ?? LEVELS_REGISTRY[1];
-        const hasHazards = this.currentLevelNumber === 2 || this.currentLevelNumber === 3;
+        const hasHazards = this.currentLevelNumber >= 2;
 
         this.pantograph.setNodeCount(levelCfg.nodeCount);
         this.tracing.loadBlueprint(this.currentChallengeIndex, this.currentLevelNumber);
@@ -233,6 +235,8 @@ export class Game {
         this.session.failureReasonOverride = null;
         this.lastAwardedStars = 0;
         this.lastScoreBreakdown = null;
+        this.lastObjectives = null;
+        this.lostControlNodeAccess = false;
         this.lastPreviousBest = null;
         this.lastUnlockedNextIndex = null;
         this.lastUnlockedLevel2 = false;
@@ -257,6 +261,14 @@ export class Game {
 
     toggleDrawing() {
         if (!this.state.is(GameState.PLAYING)) {
+            return;
+        }
+        if (this.hazards.enabled && this.hazards.water.inputSubmerged) {
+            this.lostControlNodeAccess = true;
+            this.soundFeedback.playWaterSplash({
+                muted: this.session.muted,
+                sfxVolume: this.settings.get().sfxVolume,
+            });
             return;
         }
         if (this.hazards.enabled && this.hazards.recoveryStunRemaining > 0) {
@@ -364,7 +376,10 @@ export class Game {
             maxCorrections: bp.maxCorrections,
             elapsedSeconds: this.session.elapsedSeconds,
             parTimeSeconds: bp.parTimeSeconds,
+            hazardHits: this.hazards.hazardHits,
+            lostControlNodeAccess: this.lostControlNodeAccess,
         });
+        this.lastObjectives = objectives;
 
         const savedResult = this.progress.recordChallengeCompletion({
             levelNumber: this.currentLevelNumber,
@@ -561,10 +576,23 @@ export class Game {
                     dt,
                     this.pantograph.getRenderState()
                 );
-                this.pantograph.isStunned = this.hazards.recoveryStunRemaining > 0;
+                if (this.hazards.water.leversSubmerged || this.hazards.water.inputSubmerged) {
+                    this.lostControlNodeAccess = true;
+                }
+                if (this.hazards.water.inputSubmerged) {
+                    this.tracing.setDrawingActive(false);
+                }
+                this.pantograph.isStunned =
+                    this.hazards.recoveryStunRemaining > 0 || this.hazards.water.inputSubmerged;
 
                 if (hazardEvents.waterWarned) {
                     this.soundFeedback.playWaterWarning({
+                        muted: this.session.muted,
+                        sfxVolume: this.settings.get().sfxVolume,
+                    });
+                }
+                if (hazardEvents.waterSplashed) {
+                    this.soundFeedback.playWaterSplash({
                         muted: this.session.muted,
                         sfxVolume: this.settings.get().sfxVolume,
                     });
@@ -1057,10 +1085,15 @@ export class Game {
         if (hazardWaterLevel) hazardWaterLevel.textContent = `${water.levelPercent}%`;
 
         if (hazardLeversPill) {
-            hazardLeversPill.dataset.alert = water.leversSubmerged ? 'warn' : '';
+            hazardLeversPill.dataset.alert =
+                water.inputSubmerged ? 'danger' : water.leversSubmerged ? 'warn' : '';
         }
         if (hazardLeversStatus) {
-            hazardLeversStatus.textContent = water.leversSubmerged ? 'Submerged' : 'Ready';
+            hazardLeversStatus.textContent = water.inputSubmerged
+                ? 'NODE FLOODED!'
+                : water.leversSubmerged
+                    ? 'Submerged'
+                    : 'Ready';
         }
 
         const hasSlipping = this.hazards.coils.some((c) => c.isDangerous);
@@ -1183,6 +1216,7 @@ export class Game {
             bdEndpoint,
             bdTime,
             bdCorrections,
+            overlayObjectives,
             unlockBanner,
             primaryActionBtn,
             replayActionBtn,
@@ -1264,11 +1298,11 @@ export class Game {
                 if (items.length >= 3) {
                     if (this.currentLevelNumber === 4) {
                         items[0].innerHTML =
-                            'Steer the <strong>5-node planetary pantograph</strong> (3 central relay hubs) with mouse drag or <strong>Arrow / WASD</strong>.';
+                            'Steer the <strong>5-node planetary pantograph</strong> (3 central relay hubs) with mouse drag or <strong>Arrow / WASD</strong>; avoid dipping the control handle into rising floodwater.';
                         items[1].innerHTML =
-                            'Press <strong>Space</strong> (or click <strong>Draw: Standby</strong>) to trace the celestial blueprint across the flooded orrery dial.';
+                            'Evade faster <strong>water cycles</strong>, multi-track <strong>mainspring coils</strong>, twin <strong>pendulum hammers</strong>, gears, blocks, and sweeping arms.';
                         items[2].innerHTML =
-                            `Align all five linkage stages smoothly and achieve <strong>≥${bp.requiredAccuracy}% accuracy</strong> (2★ ≥90% · 3★ ≥97% in ${bp.parTimeSeconds}s).`;
+                            `Achieve <strong>≥${bp.requiredAccuracy}% accuracy</strong> (Bonus: ≥95%, 0 hits, within ${bp.parTimeSeconds}s, zero submerged lockouts).`;
                     } else if (this.currentLevelNumber === 3 && bp.isFinale) {
                         items[0].innerHTML =
                             'Trace all <strong>3 connected sections</strong> sequentially: <em>Outer Gear Assembly → Central Clockwork Pattern → Master Coilworks Emblem</em>.';
@@ -1326,6 +1360,26 @@ export class Game {
                 if (bdEndpoint) bdEndpoint.textContent = `+${this.lastScoreBreakdown.endpointBonus ?? 0}`;
                 if (bdTime) bdTime.textContent = `+${this.lastScoreBreakdown.timeBonus ?? 0}`;
                 if (bdCorrections) bdCorrections.textContent = `+${this.lastScoreBreakdown.correctionBonus ?? 0}`;
+            }
+        }
+        if (overlayObjectives) {
+            const showObjs = isComplete && Boolean(this.lastObjectives);
+            overlayObjectives.hidden = !showObjs;
+            if (showObjs && this.lastObjectives) {
+                const rows = [
+                    { label: 'Zero Hazard Hits', met: this.lastObjectives.noHazardHitsMet },
+                    { label: 'Precision ≥ 95%', met: this.lastObjectives.highAccuracy95Met },
+                    { label: `Within ${bp.parTimeSeconds}s Par`, met: this.lastObjectives.withinParTimeMet },
+                    { label: 'Controls Uninterrupted', met: this.lastObjectives.noControlNodeLossMet },
+                ];
+                overlayObjectives.replaceChildren(
+                    ...rows.map((r) => {
+                        const li = document.createElement('li');
+                        li.className = r.met ? 'is-met' : '';
+                        li.textContent = `${r.met ? '✓' : '○'} ${r.label}`;
+                        return li;
+                    })
+                );
             }
         }
         if (unlockBanner) {

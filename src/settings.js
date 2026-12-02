@@ -201,6 +201,14 @@ export class SoundFeedback {
     }
 
     /**
+     * Plays a liquid splash shimmer when floodwater rises over controls.
+     * @param {{ muted: boolean, sfxVolume: number }} options
+     */
+    playWaterSplash({ muted, sfxVolume }) {
+        this._playTone({ muted, sfxVolume, type: 'sine', freqStart: 280, freqEnd: 620, duration: 0.16, gainPeak: 0.08 });
+    }
+
+    /**
      * Plays a metallic spring-tension alert before a mainspring coil surges.
      * @param {{ muted: boolean, sfxVolume: number }} options
      */

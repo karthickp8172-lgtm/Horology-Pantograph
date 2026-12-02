@@ -77,8 +77,14 @@
 
 - **Level 4 (`LEVEL_4_CONFIG`)**: *The Flooded Orrery* (`Hard`), unlocked exclusively upon completing all 4 Level 3 challenges while preserving all Level 1–3 gameplay and saved progress.
 - **5-Node Planetary Pantograph (`src/pantograph.js`)**: Four-stage five-node compound linkage (`nodeCount: 5`, `armLengthA/B = 560`) with three illuminated central relay hubs, five highlighted spine control nodes, alternating scissor stages, fixed link lengths, exact `2.50x` homothety scaling, and mouse/keyboard controls.
-- **Flooded Orrery Environment (`src/renderer.js`)**: Rotating concentric astronomical gimbal rings, orbiting brass planetary nodes, celestial gears, calm lower observatory flood basin (advanced water hazards reserved for Phase 14), and illuminated five-node pivot details.
+- **Flooded Orrery Environment (`src/renderer.js`)**: Rotating concentric astronomical gimbal rings, orbiting brass planetary nodes, celestial gears, dynamic flood basin, and illuminated five-node pivot details.
 - **Three Playable Level 4 Challenges (`src/blueprint.js`, `src/menu.js`)**: *Orrery Outer Ring*, *Celestial Gear Map*, and *Flooded Orrery Symbol* integrated into Challenge Select, Level Select, precision scoring, star rating, and `localStorage` persistence.
+
+## Phase 14 & Phase 15 — Level 4: Flooded Orrery Hazards & Advanced Precision
+
+- **Faster Flood Cycle & Splash FX (`src/hazards.js`, `src/renderer.js`, `src/settings.js`)**: `7.2s` rising-water cycle reaching `highWaterY = 518` with splash droplets, concentric surface ripples, lower control lever & handle submersion detection (`inputSubmerged`, `leversSubmerged`), automatic restore upon receding, and Web Audio splash cues.
+- **Coordinated Multi-Hazard Arrangements (`src/config.js`, `src/hazards.js`)**: Gradual difficulty scaling across Level 4 Ch. 1–3 (`0.88x` → `1.00x` → `1.12x`), pairing 2–4 independent mainspring coils with rotating gear barriers, moving brass blocks, twin opposing pendulum hammers, and rotating clockwork arms colliding accurately against all 5 pantograph nodes and linkage arms.
+- **Advanced Precision & Optional Objectives (`src/blueprint.js`, `src/tracing.js`, `src/progress.js`, `src/game.js`)**: Complex circular/gear/astrolabe Level 4 designs (`85%`–`88%` targets), endpoint verification, incomplete-section accuracy gating (no unearned accuracy when sections are skipped), and persisted optional objectives (*Zero Hazard Hits*, *Accuracy ≥95%*, *Within Par Time*, and *Zero Control Node Lockouts*).
 
 ## Project Structure
 
