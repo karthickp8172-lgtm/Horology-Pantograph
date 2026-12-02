@@ -70,6 +70,8 @@ function bootstrap() {
             statScore: document.getElementById('stat-score'),
             statBestAccuracy: document.getElementById('stat-best-accuracy'),
             statCorrections: document.getElementById('stat-corrections'),
+            statStagesPill: document.getElementById('stat-stages-pill'),
+            statStages: document.getElementById('stat-stages'),
             statTime: document.getElementById('stat-time'),
             scoreBreakdown: document.getElementById('overlay-score-breakdown'),
             bdBase: document.getElementById('bd-base'),

@@ -324,7 +324,15 @@ export class Game {
             this._completeBlueprint();
             return;
         }
-        this.hazards.setHazardTimeScale(nextMeta.hazardSpeedScale ?? 1.0);
+        this.hazards.setHazardTimeScale(
+            nextMeta.hazardSpeedScale ?? 1.0,
+            nextMeta.waterSpeedScale ?? 1.0
+        );
+        this.hazards.spawnCelebrationBurst(
+            this.tracing.blueprint.targetCenter.x,
+            this.tracing.blueprint.targetCenter.y,
+            24
+        );
         this.soundFeedback.playSectionComplete({
             muted: this.session.muted,
             sfxVolume: this.settings.get().sfxVolume,
@@ -399,6 +407,7 @@ export class Game {
         this.lastLevelAllCompleted = savedResult.levelAllCompleted;
 
         if (bp.isFinale) {
+            this.hazards.spawnCelebrationBurst(bp.targetCenter.x, bp.targetCenter.y, 34);
             this.soundFeedback.playFinaleVictory({
                 muted: this.session.muted,
                 sfxVolume: this.settings.get().sfxVolume,
@@ -1209,6 +1218,8 @@ export class Game {
             statScore,
             statBestAccuracy,
             statCorrections,
+            statStagesPill,
+            statStages,
             statTime,
             scoreBreakdown,
             bdBase,
@@ -1296,7 +1307,14 @@ export class Game {
             if (isIntro) {
                 const items = overlayIntroList.querySelectorAll('li');
                 if (items.length >= 3) {
-                    if (this.currentLevelNumber === 4) {
+                    if (this.currentLevelNumber === 4 && bp.isFinale) {
+                        items[0].innerHTML =
+                            'Complete all <strong>3 sequential stages</strong>: <em>Stage 1: Celestial Outer Ring → Stage 2: The Flooded Gear Network → Stage 3: The Grand Orrery Emblem</em>.';
+                        items[1].innerHTML =
+                            'Difficulty escalates from <strong>Moderate → High → Extreme</strong> across faster flood tides, multi-track coils, hammers, gears, and sweeping arms.';
+                        items[2].innerHTML =
+                            `Stars: <strong>1★ ≥${bp.requiredAccuracy}%</strong> · <strong>2★ ≥90%</strong> · <strong>3★ ≥97% within ${bp.parTimeSeconds}s</strong>.`;
+                    } else if (this.currentLevelNumber === 4) {
                         items[0].innerHTML =
                             'Steer the <strong>5-node planetary pantograph</strong> (3 central relay hubs) with mouse drag or <strong>Arrow / WASD</strong>; avoid dipping the control handle into rising floodwater.';
                         items[1].innerHTML =
@@ -1347,6 +1365,16 @@ export class Game {
                         : `${savedRecord.bestAccuracy}%`;
             }
             if (statCorrections) statCorrections.textContent = String(this.tracing.correctionCount);
+            if (statStagesPill) {
+                const hasStages = Array.isArray(bp.sections) && bp.sections.length > 1;
+                statStagesPill.hidden = !hasStages;
+                if (hasStages && statStages) {
+                    const doneCount = isComplete
+                        ? bp.sections.length
+                        : this.tracing.completedSections.length;
+                    statStages.textContent = `${doneCount}/${bp.sections.length}`;
+                }
+            }
             if (statTime) statTime.textContent = formatTimer(this.session.elapsedSeconds);
         }
         if (scoreBreakdown) {
@@ -1390,7 +1418,10 @@ export class Game {
                 (this.lastUnlockedNextIndex !== null || unlockedLevelNum !== null);
             unlockBanner.hidden = !hasUnlock;
             if (hasUnlock) {
-                if (unlockedLevelNum === 4) {
+                if (unlockedLevelNum === 5) {
+                    unlockBanner.textContent =
+                        'Unlocked: Level 5 — The Flooded Orrery Finale Mastered!';
+                } else if (unlockedLevelNum === 4) {
                     unlockBanner.textContent =
                         'Unlocked: Level 4 — The Flooded Orrery!';
                 } else if (unlockedLevelNum === 3) {
@@ -1435,10 +1466,10 @@ export class Game {
                     ? 'Enter Level 4'
                     : 'Continue';
             } else if (this.currentLevelNumber === 4) {
-                completeTitle = 'LEVEL 4 COMPLETE';
+                completeTitle = 'LEVEL 4 COMPLETE — ORRERY FINALE MASTERED';
                 completeSubtitle =
-                    `The Flooded Orrery aligned! (${levelSummary.totalStars}/${levelSummary.maxStars} Stars · Score ${levelSummary.totalScore})`;
-                completePrimaryText = 'View Challenges';
+                    `Drowned Celestial Masterpiece complete! ${this.lastAwardedStars}/3 Stars · Level Total: ${levelSummary.totalStars}/${levelSummary.maxStars} Stars · Score ${levelSummary.totalScore}`;
+                completePrimaryText = 'Continue';
             }
         }
 

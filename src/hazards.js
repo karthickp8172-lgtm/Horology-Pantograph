@@ -159,6 +159,7 @@ export class HazardSystem {
         this.elapsedTime = 0;
         this.obstacleElapsedTime = 0;
         this.hazardTimeScale = 1.0;
+        this.waterTimeScale = 1.0;
         this.waterCycleTime = 0;
         this._waterProfile = HAZARD_CONFIG.waterCycle;
         this.maxHazardHits = HAZARD_CONFIG.maxHazardHits;
@@ -218,20 +219,24 @@ export class HazardSystem {
                 : levelNumber === 3
                     ? HAZARD_CONFIG.level3WaterCycle
                     : HAZARD_CONFIG.waterCycle;
+        const isL3Finale = levelNumber === 3 && challengeIndex === 3;
+        const isL4Finale = levelNumber === 4 && challengeIndex === 3;
         const coilConfigs =
             levelNumber === 4
-                ? HAZARD_CONFIG.level4Coils.slice(
-                      0,
-                      Math.min(HAZARD_CONFIG.level4Coils.length, challengeIndex + 2)
-                  )
+                ? (isL4Finale
+                      ? HAZARD_CONFIG.level4Coils
+                      : HAZARD_CONFIG.level4Coils.slice(
+                            0,
+                            Math.min(HAZARD_CONFIG.level4Coils.length, challengeIndex + 2)
+                        ))
                 : levelNumber === 3
                     ? HAZARD_CONFIG.level3Coils
                     : HAZARD_CONFIG.coils;
-        const isFinale = levelNumber === 3 && challengeIndex === 3;
-        this.maxHazardHits =
-            levelNumber === 4
+        this.maxHazardHits = isL4Finale
+            ? (HAZARD_CONFIG.level4FinaleMaxHazardHits ?? 7)
+            : levelNumber === 4
                 ? (HAZARD_CONFIG.level4MaxHazardHits ?? 6)
-                : isFinale
+                : isL3Finale
                     ? (HAZARD_CONFIG.level3FinaleMaxHazardHits ?? 6)
                     : levelNumber === 3
                         ? HAZARD_CONFIG.level3MaxHazardHits
@@ -239,12 +244,14 @@ export class HazardSystem {
 
         this.elapsedTime = 0;
         this.obstacleElapsedTime = 0;
-        this.hazardTimeScale =
-            levelNumber === 4
+        this.hazardTimeScale = isL4Finale
+            ? 0.88
+            : levelNumber === 4
                 ? ([0.88, 1.0, 1.12][challengeIndex] ?? 1.0)
-                : isFinale
+                : isL3Finale
                     ? 0.88
                     : 1.0;
+        this.waterTimeScale = 1.0;
         this.waterCycleTime = 0;
         this.collisionCooldown = 0;
         this.recoveryStunRemaining = 0;
@@ -450,7 +457,7 @@ export class HazardSystem {
 
         const prevInputSub = this.water.inputSubmerged;
         const prevLeversSub = this.water.leversSubmerged;
-        events.waterWarned = this._updateWaterCycle(dt);
+        events.waterWarned = this._updateWaterCycle(dt * this.waterTimeScale);
 
         const inputSubmergedNow = Boolean(
             pantographState &&
@@ -489,13 +496,27 @@ export class HazardSystem {
     }
 
     /**
-     * Dynamically scales obstacle & coil speed between Finale sections cleanly without phase jumps.
+     * Dynamically scales obstacle, coil, and flood speed between Finale sections cleanly without phase jumps.
      * @param {number} timeScale
+     * @param {number} [waterScale=1.0]
      */
-    setHazardTimeScale(timeScale = 1.0) {
+    setHazardTimeScale(timeScale = 1.0, waterScale = 1.0) {
         if (Number.isFinite(timeScale)) {
             this.hazardTimeScale = Math.max(0.6, Math.min(1.5, timeScale));
         }
+        if (Number.isFinite(waterScale)) {
+            this.waterTimeScale = Math.max(0.75, Math.min(1.4, waterScale));
+        }
+    }
+
+    /**
+     * Emits golden clockwork sparks at (x, y) for stage transitions or completion celebration.
+     * @param {number} x
+     * @param {number} y
+     * @param {number} [count=22]
+     */
+    spawnCelebrationBurst(x, y, count = 22) {
+        this._spawnImpactSparks(x, y, count);
     }
 
     /**

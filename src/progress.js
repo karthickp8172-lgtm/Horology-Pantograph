@@ -186,7 +186,7 @@ export class ProgressManager {
     }
 
     _initDefaults() {
-        this._unlockedLevels = { 1: true, 2: false, 3: false, 4: false };
+        this._unlockedLevels = { 1: true, 2: false, 3: false, 4: false, 5: false };
 
         BLUEPRINT_LIBRARY.forEach((bp, idx) => {
             this._challenges[bp.id] = this._defaultRecord(idx === 0);
@@ -378,6 +378,9 @@ export class ProgressManager {
                 this._challenges[firstL4.id].unlocked = true;
             }
             unlockedNextLevelNumber = 4;
+        } else if (levelNumber === 4 && levelSummary.allCompleted && !this._unlockedLevels[5]) {
+            this._unlockedLevels[5] = true;
+            unlockedNextLevelNumber = 5;
         }
 
         this.save();
@@ -411,6 +414,7 @@ export class ProgressManager {
                 this._unlockedLevels[2] = Boolean(parsed.unlockedLevels[2]);
                 this._unlockedLevels[3] = Boolean(parsed.unlockedLevels[3]);
                 this._unlockedLevels[4] = Boolean(parsed.unlockedLevels[4]);
+                this._unlockedLevels[5] = Boolean(parsed.unlockedLevels[5]);
             }
 
             ALL_CHALLENGES.forEach((bp) => {
@@ -470,6 +474,9 @@ export class ProgressManager {
             }
             if (this._unlockedLevels[4] && LEVEL_4_BLUEPRINTS[0]) {
                 this._challenges[LEVEL_4_BLUEPRINTS[0].id].unlocked = true;
+            }
+            if (this.getLevelSummary(4).allCompleted) {
+                this._unlockedLevels[5] = true;
             }
         } catch {
             // Keep clean defaults if storage is unavailable or invalid.

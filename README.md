@@ -86,6 +86,12 @@
 - **Coordinated Multi-Hazard Arrangements (`src/config.js`, `src/hazards.js`)**: Gradual difficulty scaling across Level 4 Ch. 1–3 (`0.88x` → `1.00x` → `1.12x`), pairing 2–4 independent mainspring coils with rotating gear barriers, moving brass blocks, twin opposing pendulum hammers, and rotating clockwork arms colliding accurately against all 5 pantograph nodes and linkage arms.
 - **Advanced Precision & Optional Objectives (`src/blueprint.js`, `src/tracing.js`, `src/progress.js`, `src/game.js`)**: Complex circular/gear/astrolabe Level 4 designs (`85%`–`88%` targets), endpoint verification, incomplete-section accuracy gating (no unearned accuracy when sections are skipped), and persisted optional objectives (*Zero Hazard Hits*, *Accuracy ≥95%*, *Within Par Time*, and *Zero Control Node Lockouts*).
 
+## Phase 16 — Level 4: The Flooded Orrery Finale
+
+- **The Drowned Celestial Masterpiece (`src/blueprint.js`, `src/config.js`)**: Three-stage boss finale (`level-4-ch-4`) divided into sequential *Stage 1: Celestial Outer Ring*, *Stage 2: The Flooded Gear Network*, and *Stage 3: The Grand Orrery Emblem*.
+- **Stage Difficulty Escalation & Combined Gauntlet (`src/hazards.js`, `src/renderer.js`, `src/game.js`)**: Smooth hazard & flood speed ramp across stages (`0.88x` → `1.08x` → `1.26x` obstacle cadence, `1.0x` → `1.12x` → `1.24x` water surge) integrating rapid tides, 4 mainspring coils, dual gear barriers, upper/lower brass shuttles, twin pendulum hammers, and dual clockwork arms alongside golden stage-celebration burst FX.
+- **Level 4 Completion & Level 5 Unlock (`src/progress.js`, `src/menu.js`, `index.html`)**: Dedicated Finale results panel showing final accuracy, completion time, score, 1–3 stars, completed stages (`3/3`), Replay, and Continue controls, persisting completion and unlocking `Level 5` strictly after the Level 4 Finale without adding Level 5 gameplay yet.
+
 ## Project Structure
 
 ```text

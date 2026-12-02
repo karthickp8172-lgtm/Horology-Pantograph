@@ -484,15 +484,17 @@ export class MenuController {
             this._level4LockBadge.hidden = l4.unlocked;
         }
         if (this._level4ProgressSummary) {
+            const level5Unlocked = this.progress.isLevelUnlocked(5);
             if (!l4.unlocked) {
                 this._level4ProgressSummary.textContent =
                     'Complete all 4 Level 3 challenges to unlock.';
             } else if (l4.completedCount > 0) {
+                const l5Note = level5Unlocked ? ' · Level 5 Unlocked!' : '';
                 this._level4ProgressSummary.textContent =
-                    `Completed: ${l4.completedCount}/${l4.totalChallenges} · Stars: ${l4.totalStars}/${l4.maxStars} · Score: ${l4.totalScore}`;
+                    `Completed: ${l4.completedCount}/${l4.totalChallenges} · Stars: ${l4.totalStars}/${l4.maxStars} · Score: ${l4.totalScore}${l5Note}`;
             } else {
                 this._level4ProgressSummary.textContent =
-                    'Master the 5-node celestial mechanism across 3 Flooded Orrery blueprints.';
+                    'Master the 5-node celestial mechanism across Flooded Orrery blueprints.';
             }
         }
     }

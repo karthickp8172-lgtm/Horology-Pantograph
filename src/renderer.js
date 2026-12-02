@@ -1075,6 +1075,26 @@ export class Renderer {
         ctx.drawImage(staticLayer, 0, 0);
 
         const orreryCenter = { x: 800, y: 300 };
+        const isFinaleMode = Boolean(viewState.tracing?.blueprint?.isFinale);
+
+        if (isFinaleMode) {
+            const auraPulse = 0.14 + Math.sin(viewState.ambientTime * 2.2) * 0.05;
+            const finaleAura = ctx.createRadialGradient(
+                orreryCenter.x,
+                orreryCenter.y,
+                30,
+                orreryCenter.x,
+                orreryCenter.y,
+                260
+            );
+            finaleAura.addColorStop(0, `rgba(248, 223, 156, ${auraPulse.toFixed(3)})`);
+            finaleAura.addColorStop(0.6, `rgba(111, 210, 232, ${(auraPulse * 0.45).toFixed(3)})`);
+            finaleAura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = finaleAura;
+            ctx.beginPath();
+            ctx.arc(orreryCenter.x, orreryCenter.y, 260, 0, Math.PI * 2);
+            ctx.fill();
+        }
 
         // Rotating celestial gear mechanisms behind the orrery
         const orreryGears = [
